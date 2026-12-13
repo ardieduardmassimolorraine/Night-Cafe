@@ -1,0 +1,8 @@
+{
+  "appId": "com.nightcafe.app",
+  "appName": "Night Café",
+  "webDir": "www",
+  "backgroundColor": "#050a1f",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}
