@@ -29,6 +29,14 @@ comp='''
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_player_info" />
         </receiver>
+        <receiver android:name=".MiniWidget" android:exported="true" android:label="Night Café · Mini">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_mini_info" />
+        </receiver>
+        <receiver android:name=".SleepWidget" android:exported="true" android:label="Night Café · Dormir">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sleep_info" />
+        </receiver>
         <receiver android:name=".PresetWidget" android:exported="true" android:label="Night Café · Mezclas">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_presets_info" />
@@ -50,4 +58,20 @@ open(mp,'w',encoding='utf8').write(m)
 sp=f'{A}/res/values/strings.xml'
 if os.path.exists(sp):
     s=open(sp,encoding='utf8').read(); s=re.sub(r'(<string name="app_name">)[^<]*',r'\1Night Café',s); s=re.sub(r'(<string name="title_activity_main">)[^<]*',r'\1Night Café',s); open(sp,'w',encoding='utf8').write(s)
+# store big audio assets uncompressed so the WebView can stream and seek them; more build memory
+bp=f'android/app/build.gradle'; b=open(bp,encoding='utf8').read()
+if 'noCompress' not in b:
+    b=re.sub(r'android\s*\{','android {\n    aaptOptions { noCompress "ogg","mp3","m4a","flac","opus","wav" }',b,count=1); open(bp,'w',encoding='utf8').write(b)
+gp='android/gradle.properties'; g=open(gp).read()
+g=re.sub(r'org.gradle.jvmargs=.*\n','',g)+'\norg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8\n'; open(gp,'w').write(g)
+# dark status/navigation bars and a dark splash with the app icon
+st=f'{A}/res/values/styles.xml'
+if os.path.exists(st):
+    t=open(st,encoding='utf8').read()
+    t=re.sub(r'(<style name="AppTheme.NoActionBar"[^>]*>)',r'\1\n        <item name="android:statusBarColor">#050a1f</item>\n        <item name="android:navigationBarColor">#050a1f</item>\n        <item name="android:windowLightStatusBar">false</item>',t,count=1)
+    open(st,'w',encoding='utf8').write(t)
+for f in glob.glob(f'{A}/res/drawable*/splash.png'):
+    try:
+        w,h2=Image.open(f).size; bg=Image.new('RGB',(w,h2),(5,10,31)); ic=im.resize((int(min(w,h2)*.34),)*2,Image.LANCZOS); bg.paste(ic,((w-ic.width)//2,(h2-ic.height)//2)); bg.save(f)
+    except Exception as e: print('splash',f,e)
 print('patched')

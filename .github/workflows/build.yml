@@ -40,4 +40,4 @@ jobs:
           tail -250 build.log > /tmp/l/tail.txt 2>/dev/null || true
           git config user.name ci && git config user.email ci@example.com
           git checkout --orphan buildlog && git rm -rf . -q
-          cp /tmp/l/* . && git add -A && git commit -qm "build log" && git push -f origin buildlog
+          cp /tmp/l/* . && git add build.log tail.txt && git commit -qm "build log" && git push -f origin buildlog

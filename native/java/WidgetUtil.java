@@ -49,5 +49,20 @@ public class WidgetUtil {
       v.setOnClickPendingIntent(R.id.w_title, open(c, "show", 33));
       m.updateAppWidget(id, v);
     }
+    for (int id : m.getAppWidgetIds(new ComponentName(c, MiniWidget.class))) {
+      RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_mini);
+      v.setTextViewText(R.id.w_title, title);
+      v.setTextViewText(R.id.w_sub, playing ? "Sonando" : "Toca para empezar");
+      v.setTextViewText(R.id.w_play, playing ? "❚❚" : "▶");
+      v.setOnClickPendingIntent(R.id.w_play, bc(c, "toggle", 41));
+      v.setOnClickPendingIntent(R.id.w_root, open(c, "show", 42));
+      m.updateAppWidget(id, v);
+    }
+    int[] sl = { R.id.s0, R.id.s1, R.id.s2, R.id.s3 }; int[] mins = { 15, 30, 60, 480 };
+    for (int id : m.getAppWidgetIds(new ComponentName(c, SleepWidget.class))) {
+      RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_sleep);
+      for (int i = 0; i < 4; i++) v.setOnClickPendingIntent(sl[i], bc(c, "sleep:" + mins[i], 50 + i));
+      m.updateAppWidget(id, v);
+    }
   }
 }
