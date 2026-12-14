@@ -9,8 +9,8 @@ import org.json.JSONArray;
 
 public class WidgetUtil {
   static PendingIntent bc(Context c, String cmd, int code) {
-    Intent i = new Intent(c, ControlReceiver.class).setAction("com.nightcafe.app.CMD").putExtra("cmd", cmd);
-    return PendingIntent.getBroadcast(c, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    Intent i = new Intent(c, CmdActivity.class).putExtra("cmd", cmd).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+    return PendingIntent.getActivity(c, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
   }
   static PendingIntent open(Context c, String cmd, int code) {
     Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("nightcafe://cmd?c=" + Uri.encode(cmd)));

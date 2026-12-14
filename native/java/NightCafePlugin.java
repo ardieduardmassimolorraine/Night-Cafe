@@ -29,7 +29,7 @@ public class NightCafePlugin extends Plugin {
 
   void svc(String title, boolean playing) {
     Intent i = new Intent(getContext(), PlayService.class).putExtra("title", title).putExtra("playing", playing);
-    ContextCompat.startForegroundService(getContext(), i);
+    try { ContextCompat.startForegroundService(getContext(), i); } catch (Exception e) { }
   }
 
   void save(PluginCall c) {
@@ -44,7 +44,7 @@ public class NightCafePlugin extends Plugin {
   @PluginMethod public void start(PluginCall c) { save(c); svc(c.getString("title", "Night Café"), true); c.resolve(); }
   @PluginMethod public void update(PluginCall c) {
     save(c);
-    if (c.getBoolean("playing", false)) svc(c.getString("title", "Night Café"), true);
+    svc(c.getString("title", "Night Café"), c.getBoolean("playing", false));
     c.resolve();
   }
   @PluginMethod public void stop(PluginCall c) {
@@ -52,12 +52,20 @@ public class NightCafePlugin extends Plugin {
     save(c); c.resolve();
   }
 
+  static PluginCall battCall;
+  @Override protected void handleOnDestroy() { if (inst == this) inst = null; }
+  private boolean has(String p) { return ContextCompat.checkSelfPermission(getContext(), p) == android.content.pm.PackageManager.PERMISSION_GRANTED; }
   @PluginMethod public void requestAll(PluginCall c) {
-    if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED)
-      requestPermissionForAlias("notifications", c, "permDone");
-    else battery(c);
+    java.util.ArrayList<String> need = new java.util.ArrayList<>();
+    if (Build.VERSION.SDK_INT >= 33) {
+      if (!has(Manifest.permission.POST_NOTIFICATIONS)) need.add(Manifest.permission.POST_NOTIFICATIONS);
+      if (!has("android.permission.READ_MEDIA_AUDIO")) need.add("android.permission.READ_MEDIA_AUDIO");
+    } else if (!has(Manifest.permission.READ_EXTERNAL_STORAGE)) need.add(Manifest.permission.READ_EXTERNAL_STORAGE);
+    if (need.isEmpty() || getActivity() == null) { battery(c); return; }
+    battCall = c;
+    androidx.core.app.ActivityCompat.requestPermissions(getActivity(), need.toArray(new String[0]), 7701);
   }
-  @PermissionCallback private void permDone(PluginCall c) { battery(c); }
+  void afterPerms() { if (battCall != null) { PluginCall c = battCall; battCall = null; battery(c); } }
   private void battery(PluginCall c) {
     try {
       Context x = getContext();

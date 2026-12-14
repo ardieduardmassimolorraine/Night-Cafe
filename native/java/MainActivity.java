@@ -18,6 +18,10 @@ public class MainActivity extends BridgeActivity {
       i.setData(null);
     }
   }
+  @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+    super.onRequestPermissionsResult(code, perms, res);
+    if (code == 7701 && NightCafePlugin.inst != null) NightCafePlugin.inst.afterPerms();
+  }
   @Override public void onPause() {
     super.onPause();
     try { getBridge().getWebView().resumeTimers(); } catch (Exception e) { }

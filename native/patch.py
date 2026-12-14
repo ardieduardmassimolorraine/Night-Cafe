@@ -7,12 +7,19 @@ shutil.copytree('native/res',f'{A}/res',dirs_exist_ok=True)
 # icons
 from PIL import Image
 im=Image.open('native/icons/icon.png').convert('RGB')
-for d,s in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
+fg=Image.open('native/icons/fg.png').convert('RGBA')
+for d,s,fs in [('mdpi',48,108),('hdpi',72,162),('xhdpi',96,216),('xxhdpi',144,324),('xxxhdpi',192,432)]:
     p=f'{A}/res/mipmap-{d}'; os.makedirs(p,exist_ok=True)
     r=im.resize((s,s),Image.LANCZOS)
-    for n in ('ic_launcher.png','ic_launcher_round.png','ic_launcher_foreground.png'): r.save(f'{p}/{n}')
-shutil.rmtree(f'{A}/res/mipmap-anydpi-v26',ignore_errors=True)
+    for n in ('ic_launcher.png','ic_launcher_round.png'): r.save(f'{p}/{n}')
+    fg.resize((fs,fs),Image.LANCZOS).save(f'{p}/ic_launcher_foreground.png')
+os.makedirs(f'{A}/res/mipmap-anydpi-v26',exist_ok=True)
+for n in ('ic_launcher','ic_launcher_round'):
+    open(f'{A}/res/mipmap-anydpi-v26/{n}.xml','w').write('<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/nc_bg"/><foreground android:drawable="@mipmap/ic_launcher_foreground"/></adaptive-icon>')
+os.makedirs(f'{A}/res/drawable-nodpi',exist_ok=True)
+fg.resize((640,640),Image.LANCZOS).save(f'{A}/res/drawable-nodpi/splash_icon.png')
 for f in glob.glob(f'{A}/res/drawable*/ic_launcher_background.xml'): os.remove(f)
+for f in glob.glob(f'{A}/res/drawable*/ic_launcher_foreground.xml'): os.remove(f)
 # manifest
 mp=f'{A}/AndroidManifest.xml'; m=open(mp,encoding='utf8').read()
 perms='''
@@ -20,9 +27,12 @@ perms='''
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 '''
 comp='''
+        <activity android:name=".CmdActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:taskAffinity="" android:exported="false" />
         <service android:name=".PlayService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".ControlReceiver" android:exported="false" />
         <receiver android:name=".PlayerWidget" android:exported="true" android:label="Night Café · Reproductor">
@@ -70,8 +80,12 @@ if os.path.exists(st):
     t=open(st,encoding='utf8').read()
     t=re.sub(r'(<style name="AppTheme.NoActionBar"[^>]*>)',r'\1\n        <item name="android:statusBarColor">#050a1f</item>\n        <item name="android:navigationBarColor">#050a1f</item>\n        <item name="android:windowLightStatusBar">false</item>',t,count=1)
     open(st,'w',encoding='utf8').write(t)
+if os.path.exists(st):
+    t=open(st,encoding='utf8').read()
+    t=re.sub(r'<style name="AppTheme.NoActionBarLaunch".*?</style>','<style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">\n        <item name="windowSplashScreenBackground">#050a1f</item>\n        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>\n        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>\n    </style>',t,flags=re.S)
+    open(st,'w',encoding='utf8').write(t)
 for f in glob.glob(f'{A}/res/drawable*/splash.png'):
     try:
-        w,h2=Image.open(f).size; bg=Image.new('RGB',(w,h2),(5,10,31)); ic=im.resize((int(min(w,h2)*.34),)*2,Image.LANCZOS); bg.paste(ic,((w-ic.width)//2,(h2-ic.height)//2)); bg.save(f)
+        w,h2=Image.open(f).size; Image.new('RGB',(w,h2),(5,10,31)).save(f)
     except Exception as e: print('splash',f,e)
 print('patched')
