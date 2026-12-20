@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 
 class MainActivity : ComponentActivity() {
     private var pendingSection = "Cozy"
+    private var pendingSub = ""
     private lateinit var permLauncher: androidx.activity.result.ActivityResultLauncher<Array<String>>
     private lateinit var pickLauncher: androidx.activity.result.ActivityResultLauncher<Array<String>>
 
@@ -32,12 +33,12 @@ class MainActivity : ComponentActivity() {
         Engine.init(applicationContext)
         permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { askBattery() }
         pickLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-            uris?.forEach { Engine.addCustom(it, pendingSection) }
+            uris?.forEach { Engine.addCustom(it, pendingSection, pendingSub) }
         }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = ACC, background = BG, surface = CARD)) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = CY, background = BG, surface = CARD)) {
                 AppRoot(
-                    onAdd = { sec -> pendingSection = sec; pickLauncher.launch(arrayOf("audio/*", "application/ogg", "application/octet-stream")) },
+                    onAdd = { sec, sb -> pendingSection = sec; pendingSub = sb; pickLauncher.launch(arrayOf("audio/*", "application/ogg", "application/octet-stream")) },
                     onPerms = { requestAll() }
                 )
             }

@@ -48,6 +48,15 @@ object Engine {
     val eq = mutableStateListOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     var space by mutableStateOf("room")
     var mix by mutableStateOf(12)
+    var spaceOn by mutableStateOf(true)
+    var eqOn by mutableStateOf(true)
+    var compOn by mutableStateOf(true)
+    var dist by mutableStateOf(0)
+    var sway by mutableStateOf(0)
+    var comp by mutableStateOf("soft")
+    var presetFx by mutableStateOf(true)
+    var anim by mutableStateOf(true)
+    var curFx by mutableStateOf("")
     var songId by mutableStateOf<String?>(null)
     var endMode by mutableStateOf("next")
     var randStart by mutableStateOf(true)
@@ -89,6 +98,7 @@ object Engine {
         Catalog.load(app)
         loadPrefs()
         loadCustoms()
+        Lib.load()
         try { reverb = PresetReverb(0, 0).also { it.enabled = true } } catch (e: Throwable) { reverb = null }
         h.postDelayed(tick, 1000)
     }
@@ -97,13 +107,13 @@ object Engine {
     private fun loadPrefs() {
         val p = app.getSharedPreferences("nc", Context.MODE_PRIVATE)
         master = p.getInt("master", 80); fxOn = p.getBoolean("fxOn", true); space = p.getString("space", "room") ?: "room"
-        mix = p.getInt("mix", 12); endMode = p.getString("endMode", "next") ?: "next"; randStart = p.getBoolean("randStart", true)
+        mix = p.getInt("mix", 12); spaceOn = p.getBoolean("spaceOn", true); eqOn = p.getBoolean("eqOn", true); compOn = p.getBoolean("compOn", true); dist = p.getInt("dist", 0); sway = p.getInt("sway", 0); comp = p.getString("comp", "soft") ?: "soft"; presetFx = p.getBoolean("presetFx", true); anim = p.getBoolean("anim", true); endMode = p.getString("endMode", "next") ?: "next"; randStart = p.getBoolean("randStart", true)
         val e = (p.getString("eq", "") ?: "").split(",")
         if (e.size == 10) for (i in 0 until 10) eq[i] = e[i].toIntOrNull() ?: 0
     }
     fun savePrefs() {
         app.getSharedPreferences("nc", Context.MODE_PRIVATE).edit().putInt("master", master).putBoolean("fxOn", fxOn).putString("space", space)
-            .putInt("mix", mix).putString("endMode", endMode).putBoolean("randStart", randStart).putString("eq", eq.joinToString(",")).apply()
+            .putInt("mix", mix).putBoolean("spaceOn", spaceOn).putBoolean("eqOn", eqOn).putBoolean("compOn", compOn).putInt("dist", dist).putInt("sway", sway).putString("comp", comp).putBoolean("presetFx", presetFx).putBoolean("anim", anim).putString("endMode", endMode).putBoolean("randStart", randStart).putString("eq", eq.joinToString(",")).apply()
     }
     private fun loadCustoms() {
         try {
@@ -123,7 +133,7 @@ object Engine {
             java.io.File(app.filesDir, "customs.json").writeText(a.toString())
         } catch (e: Throwable) { }
     }
-    fun addCustom(uri: Uri, section: String) {
+    fun addCustom(uri: Uri, section: String, subIn: String = "") {
         try { app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Throwable) { }
         Thread {
             var name = "Sound"
@@ -137,7 +147,7 @@ object Engine {
                 dur = ((r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000).toInt(); r.release()
             } catch (e: Throwable) { }
             val song = dur > 100
-            val c = Custom("u" + System.currentTimeMillis() + (Math.random() * 1000).toInt(), name, if (song) "Music" else section, if (song) "My Songs" else "", uri.toString(), song, dur)
+            val c = Custom("u" + System.currentTimeMillis() + (Math.random() * 1000).toInt(), name, if (song) "Music" else section, if (song) subIn.ifEmpty { "My Songs" } else "", uri.toString(), song, dur)
             h.post { customs.add(c); saveCustoms(); message = "Added: $name" }
         }.start()
     }
@@ -275,17 +285,21 @@ object Engine {
     fun applyPreset(p: Preset) {
         curPreset = p.name
         active.keys.toList().filter { !p.s.containsKey(it) }.forEach { stop(it) }
-        p.fx?.let { f -> f.eq?.let { e -> for (i in 0 until 10) eq[i] = e.getOrElse(i) { 0 } } ?: run { for (i in 0 until 10) eq[i] = 0 }; f.space?.let { space = it }; f.mix?.let { mix = it } }
+        if (presetFx) p.fx?.let { f ->
+            for (i in 0 until 10) eq[i] = f.eq?.getOrElse(i) { 0 } ?: 0
+            space = f.space ?: "room"; mix = f.mix ?: 12; dist = f.dist ?: 0; sway = f.sway ?: 0; comp = f.comp ?: "soft"; fxOn = true; curFx = ""
+        }
         applyFxAll()
         playing = true
-        for ((id, v) in p.s) { if (Catalog.defMap.containsKey(id) || Catalog.songMap.containsKey(id)) { if (active.containsKey(id)) { active[id] = v } else start(id, v) } }
+        for ((id, v) in p.s) { if (Catalog.defMap.containsKey(id) || Catalog.songMap.containsKey(id) || customs.any { c -> c.id == id }) { if (active.containsKey(id)) { active[id] = v } else start(id, v) } }
         refreshVolumes()
         playAll(true)
     }
     fun applyFxPreset(f: FxPreset) {
         f.fx.eq?.let { e -> for (i in 0 until 10) eq[i] = e.getOrElse(i) { 0 } }
-        f.fx.space?.let { space = it }; f.fx.mix?.let { mix = it }
-        fxOn = true; applyFxAll(); savePrefs()
+        f.fx.space?.let { space = it }; f.fx.mix?.let { mix = it }; dist = f.fx.dist ?: 0; sway = f.fx.sway ?: 0; comp = f.fx.comp ?: "soft"
+        if (space != "none" && mix < 5) mix = 20
+        curFx = f.name; fxOn = true; applyFxAll(); savePrefs()
     }
 
     // ---------- effects ----------
@@ -299,20 +313,22 @@ object Engine {
     private fun applyFx(p: ExoPlayer) {
         try {
             eqs[p]?.let { e ->
-                e.enabled = fxOn
+                e.enabled = fxOn && (eqOn || dist > 0)
                 val n = e.numberOfBands.toInt()
                 val r = e.bandLevelRange
                 for (b in 0 until n) {
                     val cf = e.getCenterFreq(b.toShort()) / 1000.0
                     var best = 0; var bd = 1e9
                     for (i in EQF.indices) { val d = abs(ln(EQF[i] / cf)); if (d < bd) { bd = d; best = i } }
-                    e.setBandLevel(b.toShort(), (eq[best] * 100).coerceIn(r[0].toInt(), r[1].toInt()).toShort())
+                    val hi = if (cf > 3000) -dist * 0.12 * (if (cf > 8000) 1.4 else 1.0) else 0.0
+                    val g = ((if (eqOn) eq[best].toDouble() else 0.0) + hi) * 100
+                    e.setBandLevel(b.toShort(), g.toInt().coerceIn(r[0].toInt(), r[1].toInt()).toShort())
                 }
             }
         } catch (e: Throwable) { }
         try {
             val rv = reverb
-            if (rv != null && fxOn && space != "none") p.setAuxEffectInfo(AuxEffectInfo(rv.id, (mix / 100f * 0.9f).coerceIn(0f, 1f)))
+            if (rv != null && fxOn && spaceOn && space != "none") p.setAuxEffectInfo(AuxEffectInfo(rv.id, (mix / 100f * 0.9f).coerceIn(0f, 1f)))
             else p.setAuxEffectInfo(AuxEffectInfo(AuxEffectInfo.NO_AUX_EFFECT_ID, 0f))
         } catch (e: Throwable) { }
     }
@@ -333,16 +349,30 @@ object Engine {
     }
 
     // ---------- timer ----------
-    fun setTimer(stopMin: Int, startMin: Int) {
+    var timerMade by mutableStateOf(0L)
+    var fadeIn = 0
+    fun minutesToMs(hm: Int, after: Long): Long {
+        val cal = java.util.Calendar.getInstance(); cal.timeInMillis = after
+        cal.set(java.util.Calendar.HOUR_OF_DAY, hm / 60); cal.set(java.util.Calendar.MINUTE, hm % 60); cal.set(java.util.Calendar.SECOND, 0)
+        if (cal.timeInMillis <= after) cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        return cal.timeInMillis
+    }
+    fun setTimer(stopMin: Int, startMin: Int, fadeOutS: Int = 60, fadeInS: Int = 0, startAt: Int = -1, stopAt: Int = -1) {
+        if (active.isEmpty()) { message = "Choose sounds first"; return }
         val now = System.currentTimeMillis()
-        timerStop = if (stopMin > 0) now + startMin * 60000L + stopMin * 60000L else 0L
-        if (startMin > 0) { timerStart = now + startMin * 60000L; playAll(false) } else { timerStart = 0L; if (!playing && active.isNotEmpty()) playAll(true) }
-        fadeMul = 1f
+        fade = fadeOutS; fadeIn = fadeInS
+        var st = if (startAt >= 0) minutesToMs(startAt, now) else if (startMin > 0) now + startMin * 60000L else 0L
+        val base = if (st > 0) st else now
+        timerStop = if (stopAt >= 0) minutesToMs(stopAt, base) else if (stopMin > 0) base + stopMin * 60000L else 0L
+        timerStart = st; timerMade = now
+        if (st > 0) playAll(false) else if (!playing) playAll(true)
+        fadeMul = if (fadeInS > 0 && st == 0L) 0.02f else 1f
         holdWake(timerStop > 0 || timerStart > 0)
-        message = if (stopMin > 0) "Timer set" else "Timer cleared"
+        message = "Timer set"
         changed()
     }
-    fun cancelTimer() { timerStop = 0; timerStart = 0; fadeMul = 1f; holdWake(false); refreshVolumes(); changed() }
+    fun cancelTimer() { timerStop = 0; timerStart = 0; timerMade = 0; fadeMul = 1f; holdWake(false); refreshVolumes(); changed() }
+    private var startedAt = 0L
     private fun holdWake(on: Boolean) {
         try {
             if (on) {
@@ -355,17 +385,27 @@ object Engine {
         override fun run() {
             try {
                 val now = System.currentTimeMillis()
-                if (timerStart > 0 && now >= timerStart) { timerStart = 0; fadeMul = 1f; playAll(true) }
+                if (timerStart > 0 && now >= timerStart) { timerStart = 0; startedAt = now; fadeMul = if (fadeIn > 0) 0.02f else 1f; playAll(true) }
+                if (timerStart == 0L && startedAt == 0L && timerMade > 0) startedAt = timerMade
+                var m = 1f
+                if (timerStart == 0L && timerMade > 0 && fadeIn > 0 && playing) { val el = (now - startedAt) / 1000f; if (el < fadeIn) m = (el / fadeIn).coerceIn(0.02f, 1f) }
                 if (timerStop > 0 && timerStart == 0L) {
                     val rem = (timerStop - now) / 1000f
-                    if (rem <= 0) { timerStop = 0; fadeMul = 1f; refreshVolumes(); playAll(false); holdWake(false) }
-                    else if (rem <= fade && playing) { fadeMul = rem / fade; refreshVolumes() }
-                } else if (fadeMul != 1f) { fadeMul = 1f; refreshVolumes() }
+                    if (rem <= 0) { timerStop = 0; timerMade = 0; fadeMul = 1f; refreshVolumes(); playAll(false); holdWake(false); startedAt = 0L; h.postDelayed(this, 1000); return }
+                    else if (rem <= fade && fade > 0 && playing) m = minOf(m, rem / fade)
+                }
+                if (m != fadeMul) { fadeMul = m; refreshVolumes() }
             } catch (e: Throwable) { }
             h.postDelayed(this, 1000)
         }
     }
     fun timerPending() = timerStop > 0 || timerStart > 0
+    fun playGroup(ids: List<String>, shuffle: Boolean) {
+        if (ids.isEmpty()) return
+        val q = if (shuffle) ids.shuffled() else ids
+        playSong(q[0], q, 70)
+    }
+    fun varyVolumes() { active.keys.toList().forEach { if (!isSong(it)) active[it] = (25 + Math.random() * 60).toInt() }; refreshVolumes() }
 
     // ---------- state sync ----------
     fun title(): String {
@@ -377,7 +417,7 @@ object Engine {
     fun changed() {
         try {
             val t = title()
-            app.getSharedPreferences("nc", Context.MODE_PRIVATE).edit().putString("title", t).putBoolean("playing", playing).apply()
+            app.getSharedPreferences("nc", Context.MODE_PRIVATE).edit().putString("title", t).putBoolean("playing", playing).putString("favs", JSONArray(favs()).toString()).apply()
             WidgetUtil.refresh(app)
             PlayService.sync(app)
         } catch (e: Throwable) { }
@@ -394,7 +434,7 @@ object Engine {
         val cur = JSONArray(p.getString("recent", "[]"))
         val out = ArrayList<String>()
         for (i in 0 until cur.length()) out.add(cur.getString(i))
-        for (n in listOf("Moonlit Lake", "Night Camp", "Snow Cabin", "Cathedral")) if (out.size < 4 && !out.contains(n) && Catalog.presets.any { it.name == n }) out.add(n)
+        for (n in listOf("Moonlit Lake", "Night Camp", "Snow Cabin", "Cathedral")) if (out.size < 4 && !out.contains(n) && Lib.mixOf(n) != null) out.add(n)
         for (pr in Catalog.presets) if (out.size < 4 && !out.contains(pr.name)) out.add(pr.name)
         return out.take(4)
     }

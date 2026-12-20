@@ -7,204 +7,387 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
-import kotlin.random.Random
 
-class Scene(val rain: Boolean, val storm: Boolean, val snow: Boolean, val fire: Boolean, val horror: Boolean, val forest: Boolean, val ocean: Boolean, val wind: Boolean, val night: Boolean)
+private fun rgba(r: Int, g: Int, b: Int, a: Float) = Color(r / 255f, g / 255f, b / 255f, a.coerceIn(0f, 1f))
+private val TAU = (2 * PI).toFloat()
 
-fun sceneOf(ids: Collection<String>): Scene {
-    var rain = false; var storm = false; var snow = false; var fire = false; var horror = false; var forest = false; var ocean = false; var wind = false; var night = false
-    for (id in ids) {
-        val d = Catalog.defMap[id]
-        val sec = d?.section ?: ""
-        if (sec == "Rain" || id.contains("rain")) rain = true
-        if (id.contains("thunder") || id.contains("storm") || id.contains("lightning")) storm = true
-        if (id.contains("snow") || id.contains("blizzard") || sec == "Christmas" || Catalog.songMap[id]?.sub == "Christmas") snow = true
-        if (sec == "Fire") fire = true
-        if (sec == "Horror") horror = true
-        if (sec == "Forest" || sec == "Animals") forest = true
-        if (sec == "Ocean" || sec == "Water") ocean = true
-        if (sec == "Weather" || id.contains("wind")) wind = true
-        if (sec == "Night") night = true
-    }
-    return Scene(rain, storm, snow, fire, horror, forest, ocean, wind, night)
+class HS {
+    val keys = listOf("rain", "storm", "sea", "forest", "city", "fire", "snow", "dream", "water", "leaves", "fog", "bats", "notes", "shoot", "steam", "lantern", "horror", "drops", "ripple", "wind")
+    val v = HashMap<String, Float>().also { m -> keys.forEach { m[it] = 0f } }
+    operator fun get(k: String) = v[k] ?: 0f
+    var flash = 0f
+    var nextBolt = 0f
+    var bolt: List<Offset>? = null
 }
 
-private val rnd = Random(7)
-private class P(val x: Float, val y: Float, val s: Float, val v: Float)
-private val stars = List(70) { P(rnd.nextFloat(), rnd.nextFloat() * 0.7f, 0.6f + rnd.nextFloat() * 1.6f, rnd.nextFloat() * 6.28f) }
-private val drops = List(90) { P(rnd.nextFloat(), rnd.nextFloat(), 0.5f + rnd.nextFloat(), 0.6f + rnd.nextFloat() * 0.8f) }
-private val flakes = List(60) { P(rnd.nextFloat(), rnd.nextFloat(), 1f + rnd.nextFloat() * 2.2f, 0.2f + rnd.nextFloat() * 0.5f) }
-private val flies = List(16) { P(0.05f + rnd.nextFloat() * 0.9f, 0.45f + rnd.nextFloat() * 0.4f, 1.2f + rnd.nextFloat(), rnd.nextFloat() * 6.28f) }
-private val trees = List(26) { P(rnd.nextFloat(), 0.55f + rnd.nextFloat() * 0.35f, 0.5f + rnd.nextFloat() * 0.7f, rnd.nextFloat()) }
-private val eyes = List(6) { P(0.08f + rnd.nextFloat() * 0.84f, 0.5f + rnd.nextFloat() * 0.25f, 0.8f + rnd.nextFloat() * 0.6f, rnd.nextFloat() * 8f) }
+fun tagsNow(): Map<String, Float> {
+    val t = HashMap<String, Float>()
+    if (!Engine.playing) return t
+    val rx = { s: String, id: String -> Regex(s).containsMatchIn(id) }
+    for (id in Engine.active.keys) {
+        val d = Catalog.defMap[id]
+        val song = Catalog.songMap[id] ?: if (Engine.customs.any { it.id == id && it.song }) Song(id, "", "My Songs", "", 1f, 0, false) else null
+        val s = d?.section ?: if (song != null) "Music" else continue
+        val music = song != null
+        if (s == "Rain") t["rain"] = 1f
+        if (rx("thunder|storm", id)) t["storm"] = 1f
+        if (s == "Ocean" || s == "Water") t["sea"] = 1f
+        if (s == "Forest" || s == "Night" || s == "Animals") t["forest"] = 1f
+        if (s == "City" || s == "Places" || s == "Transport" || s == "Luxury") t["city"] = 1f
+        if (s == "Christmas") { t["snow"] = 1f; if (rx("fire|hearth|crackle", id)) t["fire"] = 1f }
+        if (s == "Music" || music) t["dream"] = 1f
+        if (s == "Fire") t["fire"] = 1f
+        if (rx("snow|winter|howling", id)) t["snow"] = 1f
+        if (s == "Tones" || s == "Sacred" || s == "Noise") t["dream"] = 1f
+        if (s == "Water" || s == "Ocean" || rx("stream|river|lake|fountain|bath|drip|brook", id)) t["water"] = 1f
+        if (s == "Forest" || s == "Weather" || rx("wind|leaves|autumn", id)) t["leaves"] = 1f
+        if (s == "Horror" || rx("fog|mist|ghost|ambience|haunted", id)) t["fog"] = 1f
+        if (rx("^h-(bats|howls|wolves|ghosts)|bats|wolf|owl|raven|crow", id) || s == "Night") { if (rx("bats|^h-", id)) t["bats"] = 1f }
+        if (music || s == "Luxury") t["notes"] = 1f
+        if (s == "Night" || s == "Sacred" || s == "Tones" || music) t["shoot"] = 1f
+        if (s == "Cozy" || s == "Places" || rx("cafe|coffee|kettle|tea", id)) t["steam"] = 1f
+        if (s == "Luxury" || s == "Sacred" || rx("temple|lantern|bowl", id)) t["lantern"] = 1f
+        if (s == "Horror" || id.startsWith("h-")) t["horror"] = 1f
+        if (s == "Water" || rx("window|glass|umbrella|drip|cave|roof", id)) t["drops"] = 1f
+        if (s == "Water" || s == "Rain") t["ripple"] = 1f
+        if (s == "Weather" || rx("wind|gust|breeze|storm", id)) t["wind"] = 1f
+        if (id == "vinyl-effect") t["fire"] = 0f
+    }
+    return t
+}
+
+private class Pt(val x: Float, val y: Float, val z: Float, val p: Float)
+private class Geo(val w: Float, val h: Float) {
+    var seed = 11L
+    fun rnd(): Float { seed = (seed * 16807L) % 2147483647L; return seed / 2147483647f }
+    val hills = ArrayList<Pair<Path, Color>>()
+    val farTrees = Path(); val nearTrees = Path(); val pines = Path()
+    val bldg = ArrayList<FloatArray>(); val wins = ArrayList<Triple<Float, Float, Color>>()
+    val branch = ArrayList<Triple<Offset, Offset, Float>>()
+    val owlBody = Path(); val owlEars = Path(); val owlBelly = ArrayList<Offset>(); val owlLines = Path(); val owlBeak = Path(); val owlTail = Path(); val owlFeet = Path(); val owlHead = Path()
+    val leafSpots = ArrayList<Triple<Float, Float, Float>>()
+    var owlX = 0f; var owlY = 0f; var owlR = 0f
+    var mx = 0f; var my = 0f; var mr = 0f
+    var u = 0f; var ox = 0f; var by = 0f
+
+    private fun fir(p: Path, x: Float, y: Float, th: Float) {
+        val tw = th * .34f
+        for (k in 0 until 5) {
+            val yy = y - th * (k / 5f) * .85f; val ww = tw * (1 - k / 5.6f)
+            p.moveTo(x - ww, yy); p.lineTo(x, yy - th * .5f); p.lineTo(x + ww, yy); p.close()
+        }
+        p.addRect(androidx.compose.ui.geometry.Rect(x - th * .025f, y, x + th * .025f, y + th * .08f))
+    }
+    private fun round(p: Path, x: Float, y: Float, th: Float) {
+        p.addRect(androidx.compose.ui.geometry.Rect(x - th * .03f, y - th * .35f, x + th * .03f, y + th * .05f))
+        val cs = listOf(floatArrayOf(0f, -.55f, .26f), floatArrayOf(-.16f, -.42f, .19f), floatArrayOf(.16f, -.43f, .2f), floatArrayOf(.02f, -.7f, .18f))
+        for (c in cs) p.addOval(androidx.compose.ui.geometry.Rect(Offset(x + c[0] * th, y + c[1] * th), c[2] * th))
+    }
+
+    init {
+        mx = w * .88f; my = h * .4f; mr = h * .17f
+        u = mr * .5f; ox = mx - mr * .32f; by = my + mr * .58f
+        owlX = ox; owlY = by - u * 1.85f; owlR = u
+        // branch pieces (start, end, width)
+        branch.add(Triple(Offset(w + 8, by + u * .55f), Offset(ox - mr * 1.55f, by + u * .2f), u * .34f))
+        branch.add(Triple(Offset(ox - mr * 1.55f, by + u * .2f), Offset(ox - mr * 2.1f, by - u * .05f), u * .16f))
+        branch.add(Triple(Offset(mx + mr * .9f, by + u * .16f), Offset(mx + mr * 1.15f, by - u * .7f), u * .09f))
+        branch.add(Triple(Offset(ox - mr * 1.1f, by + u * .17f), Offset(ox - mr * 1.3f, by + u * .8f), u * .09f))
+        branch.add(Triple(Offset(ox - mr * 1.55f, by + u * .2f), Offset(ox - mr * 1.7f, by + u * .7f), u * .09f))
+        leafSpots.add(Triple(mx + mr * 1.15f, by - u * .7f, 0f)); leafSpots.add(Triple(ox - mr * 1.3f, by + u * .8f, 1.3f)); leafSpots.add(Triple(ox - mr * 1.7f, by + u * .7f, 2.6f))
+        leafSpots.add(Triple(ox - mr * 2.1f, by - u * .05f, 3.9f)); leafSpots.add(Triple(mx + mr * .9f, by + u * .16f, 5.2f))
+        owlTail.moveTo(ox - u * .2f, by - u * .2f); owlTail.lineTo(ox - u * .14f, by + u * .5f); owlTail.lineTo(ox + u * .14f, by + u * .5f); owlTail.lineTo(ox + u * .2f, by - u * .2f); owlTail.close()
+        owlBody.moveTo(ox, by - u * 2.1f)
+        owlBody.cubicTo(ox + u * .78f, by - u * 1.9f, ox + u * .68f, by - u * .5f, ox + u * .4f, by - u * .1f)
+        owlBody.quadraticBezierTo(ox, by + u * .1f, ox - u * .4f, by - u * .1f)
+        owlBody.cubicTo(ox - u * .68f, by - u * .5f, ox - u * .78f, by - u * 1.9f, ox, by - u * 2.1f); owlBody.close()
+        owlEars.moveTo(ox - u * .5f, by - u * 1.95f); owlEars.lineTo(ox - u * .46f, by - u * 2.62f); owlEars.lineTo(ox - u * .14f, by - u * 2.2f); owlEars.close()
+        owlEars.moveTo(ox + u * .5f, by - u * 1.95f); owlEars.lineTo(ox + u * .46f, by - u * 2.62f); owlEars.lineTo(ox + u * .14f, by - u * 2.2f); owlEars.close()
+        owlHead.addOval(androidx.compose.ui.geometry.Rect(ox - u * .62f, by - u * 1.75f - u * .5f, ox + u * .62f, by - u * 1.75f + u * .5f))
+        for (s in listOf(-1f, 1f)) {
+            owlLines.moveTo(ox + s * u * .45f, by - u * 1.2f); owlLines.quadraticBezierTo(ox + s * u * .6f, by - u * .7f, ox + s * u * .38f, by - u * .25f)
+        }
+        for (q in 0 until 3) { owlLines.moveTo(ox - u * .2f, by - u * (1.05f - q * .28f)); owlLines.quadraticBezierTo(ox, by - u * (.92f - q * .28f), ox + u * .2f, by - u * (1.05f - q * .28f)) }
+        owlBeak.moveTo(ox - u * .07f, by - u * 1.62f); owlBeak.lineTo(ox + u * .07f, by - u * 1.62f); owlBeak.lineTo(ox, by - u * 1.44f); owlBeak.close()
+        owlFeet.moveTo(ox - u * .16f, by - u * .1f); owlFeet.lineTo(ox - u * .16f, by + u * .18f); owlFeet.moveTo(ox + u * .16f, by - u * .1f); owlFeet.lineTo(ox + u * .16f, by + u * .18f)
+
+        val cols = listOf(Triple(Color(0xFF16307C), .6f, 1.1f), Triple(Color(0xFF0D2260), .72f, 2f), Triple(Color(0xFF081748), .84f, 3.1f))
+        cols.forEachIndexed { i, (col, base, f) ->
+            val p = Path(); p.moveTo(0f, h)
+            var x = 0f
+            while (x <= w) { p.lineTo(x, h * base + sin(x / w * TAU * f + i * 1.7f) * h * .05f + sin(x / w * TAU * f * 2.9f + i) * h * .025f); x += 4f }
+            p.lineTo(w, h); p.close(); hills.add(Pair(p, col))
+        }
+        var x = -6f
+        while (x < w) {
+            val isFir = rnd() < .8f; val yy = h * .9f + rnd() * h * .03f; val th = h * (.22f + rnd() * .2f)
+            if (isFir) fir(farTrees, x, yy, th) else round(farTrees, x, yy, th)
+            x += 9 + rnd() * 14
+        }
+        x = -8f
+        while (x < w) {
+            val isFir = rnd() < .85f; val yy = h * .95f + rnd() * h * .02f; val th = h * (.28f + rnd() * .26f)
+            if (isFir) fir(nearTrees, x, yy, th) else round(nearTrees, x, yy, th)
+            x += 12 + rnd() * 18
+        }
+        x = -10f
+        while (x < w) {
+            val th = h * (.12f + rnd() * .16f); val tw = th * .4f; val y0 = h * .95f
+            for (k in 0 until 4) { val yy = y0 - th * (k / 4f); val ww = tw * (1 - k / 4.6f); pines.moveTo(x - ww, yy); pines.lineTo(x, yy - th * .5f); pines.lineTo(x + ww, yy); pines.close() }
+            x += 10 + rnd() * 22
+        }
+        x = 0f
+        while (x < w) {
+            val bw = 14 + rnd() * 34; val bh = h * (.1f + rnd() * .3f)
+            bldg.add(floatArrayOf(x, h * .95f - bh, bw, bh + h * .06f))
+            var wy = h * .95f - bh + 5
+            while (wy < h * .92f) {
+                var wx = x + 3
+                while (wx < x + bw - 3) {
+                    if (rnd() < .32f) wins.add(Triple(wx, wy, if (rnd() < .7f) rgba(120, 200, 255, .8f) else rgba(255, 200, 120, .75f)))
+                    wx += 7
+                }
+                wy += 8
+            }
+            x += bw + 2 + rnd() * 5
+        }
+    }
+}
+
+private val rr = java.util.Random(5)
+private fun mk(n: Int, f: (Int) -> Pt) = List(n) { f(it) }
+private val stars = mk(46) { Pt(rr.nextFloat(), rr.nextFloat() * .5f, rr.nextFloat() * 1.2f + .3f, rr.nextFloat() * 6.3f) }
+private val drops = mk(90) { Pt(rr.nextFloat(), rr.nextFloat(), .5f + rr.nextFloat() * .5f, 0f) }
+private val rips = mk(14) { Pt(rr.nextFloat(), .9f + rr.nextFloat() * .08f, 0f, rr.nextFloat()) }
+private val flakes = mk(60) { Pt(rr.nextFloat(), rr.nextFloat(), .3f + rr.nextFloat() * .7f, rr.nextFloat() * 6f) }
+private val embers = mk(26) { Pt(.3f + rr.nextFloat() * .4f, rr.nextFloat(), .3f + rr.nextFloat() * .7f, rr.nextFloat() * 6f) }
+private val flies = mk(14) { Pt(rr.nextFloat(), .55f + rr.nextFloat() * .4f, 0f, rr.nextFloat() * 6f) }
+private val leaves = mk(14) { Pt(rr.nextFloat(), rr.nextFloat(), .5f + rr.nextFloat() * .8f, rr.nextFloat() * 6f) }
+private val bubs = mk(16) { Pt(rr.nextFloat(), rr.nextFloat(), rr.nextFloat(), rr.nextFloat() * 6f) }
+private val notes = mk(7) { Pt(.1f + rr.nextFloat() * .8f, rr.nextFloat(), .7f + rr.nextFloat() * .7f, rr.nextFloat() * 6f) }
+private val lants = mk(7) { Pt(rr.nextFloat(), rr.nextFloat(), .4f + rr.nextFloat() * .9f, rr.nextFloat() * 6f) }
+private val gdrops = mk(9) { Pt(rr.nextFloat(), rr.nextFloat(), .6f + rr.nextFloat() * .9f, 0f) }
+private val heyes = listOf(.06f to .74f, .22f to .8f, .41f to .77f, .6f to .82f, .77f to .76f, .93f to .8f).mapIndexed { k, (x, y) -> Pt(x, y, 0f, k * .17f) }
 
 @Composable
 fun Hero(modifier: Modifier = Modifier) {
     var t by remember { mutableStateOf(0f) }
-    LaunchedEffect(Unit) {
+    val hs = remember { HS() }
+    val anim = Engine.anim
+    LaunchedEffect(anim) {
+        if (!anim) { t = 0f; return@LaunchedEffect }
         val t0 = withFrameNanos { it }
-        while (true) { withFrameNanos { t = (it - t0) / 1e9f } }
-    }
-    val sc = sceneOf(Engine.active.keys.toList())
-    val playing = Engine.playing
-    Box(modifier) {
-        Canvas(Modifier.fillMaxSize()) { draw(t, sc, playing) }
-    }
-}
-
-private fun DrawScope.draw(t: Float, sc: Scene, playing: Boolean) {
-    val w = size.width; val h = size.height
-    val top = if (sc.horror) Color(0xFF1A0508) else Color(0xFF050A1F)
-    val bot = if (sc.horror) Color(0xFF3A0D14) else Color(0xFF14285E)
-    drawRect(Brush.verticalGradient(listOf(top, bot)), size = size)
-    // stars
-    for (s in stars) {
-        val a = (0.45f + 0.55f * sin(t * 1.4f + s.v)).coerceIn(0f, 1f)
-        drawCircle(Color.White.copy(alpha = a * 0.85f), s.s, Offset(s.x * w, s.y * h))
-    }
-    // shooting star
-    val ph = (t % 11f)
-    if (ph < 1.1f && !sc.horror) {
-        val k = ph / 1.1f
-        val sx = w * (0.15f + 0.4f * k); val sy = h * (0.05f + 0.25f * k)
-        drawLine(Brush.linearGradient(listOf(Color.White, Color.Transparent), Offset(sx, sy), Offset(sx - 40f, sy - 18f)), Offset(sx, sy), Offset(sx - 46f, sy - 20f), 2.2f)
-    }
-    // moon
-    val mc = Offset(w * 0.78f, h * 0.24f); val mr = h * 0.13f
-    val moonCol = if (sc.horror) Color(0xFFC1121F) else Color(0xFFFFF3C4)
-    drawCircle(Brush.radialGradient(listOf(moonCol.copy(alpha = 0.45f), Color.Transparent), mc, mr * 3.2f), mr * 3.2f, mc)
-    drawCircle(moonCol, mr, mc)
-    if (sc.horror) drawCircle(Color(0xFF7A0A12).copy(alpha = 0.55f), mr * 0.28f, mc + Offset(-mr * 0.3f, -mr * 0.2f))
-    else { drawCircle(Color(0xFFE3D59A).copy(alpha = 0.6f), mr * 0.2f, mc + Offset(-mr * 0.3f, -mr * 0.15f)); drawCircle(Color(0xFFE3D59A).copy(alpha = 0.5f), mr * 0.13f, mc + Offset(mr * 0.28f, mr * 0.3f)) }
-    // clouds / fog
-    val cl = Color.White.copy(alpha = if (sc.horror) 0.07f else 0.06f)
-    for (i in 0 until 3) {
-        val cx = ((t * (6f + i * 3f) + i * w * 0.4f) % (w * 1.4f)) - w * 0.2f
-        drawOval(cl, Offset(cx, h * (0.18f + i * 0.12f)), Size(w * 0.35f, h * 0.07f))
-    }
-    // far trees
-    for (tr in trees) {
-        if (tr.s > 0.9f) continue
-        tree(tr.x * w, h * (0.78f), tr.s * h * 0.38f, Color(0xFF0A1633).copy(alpha = 0.9f), sc, t, tr.v)
-    }
-    // near trees
-    val extra = if (sc.forest) 1f else 0.82f
-    for (tr in trees) {
-        if (tr.s <= 0.9f) continue
-        tree(tr.x * w, h * (0.97f), tr.s * h * 0.62f * extra, Color(0xFF060D22), sc, t, tr.v)
-    }
-    // ground
-    drawRect(Color(0xFF040918), Offset(0f, h * 0.93f), Size(w, h * 0.07f))
-    // owl branch
-    val bx = w * 0.26f; val by = h * 0.62f
-    drawLine(Color(0xFF2A1A12), Offset(bx - w * 0.2f, by + 6f), Offset(bx + w * 0.16f, by - 2f), 9f)
-    owl(Offset(bx, by - 2f), h * 0.25f, t, sc)
-    // fire glow
-    if (sc.fire) {
-        val f = 0.55f + 0.2f * sin(t * 9f) + 0.1f * sin(t * 17f)
-        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFFFF7A1A).copy(alpha = 0.35f * f)), h * 0.4f, h), size = size)
-        for (i in 0 until 5) {
-            val fx = w * (0.4f + i * 0.04f); val fh = h * (0.12f + 0.05f * sin(t * 8f + i * 1.7f))
-            val p = Path().apply { moveTo(fx - 8f, h * 0.95f); quadraticBezierTo(fx, h * 0.95f - fh * 1.6f, fx + 8f, h * 0.95f); close() }
-            drawPath(p, Color(0xFFFFB347).copy(alpha = 0.85f))
-        }
-    }
-    // rain
-    if (sc.rain) for (d in drops) {
-        val y = ((t * d.v * 0.9f + d.y) % 1f) * h; val x = (d.x * w + y * 0.12f) % w
-        drawLine(Color(0xFFBFD8FF).copy(alpha = 0.5f), Offset(x, y), Offset(x - 3f, y + 14f * d.s), 1.3f)
-    }
-    // snow
-    if (sc.snow) for (f in flakes) {
-        val y = ((t * f.v * 0.18f + f.y) % 1f) * h; val x = (f.x * w + sin(t * 0.8f + f.s * 3f) * 14f) % w
-        drawCircle(Color.White.copy(alpha = 0.85f), f.s, Offset(x, y))
-    }
-    // wind streaks
-    if (sc.wind) for (i in 0 until 6) {
-        val y = h * (0.3f + i * 0.09f); val x = ((t * (70f + i * 14f) + i * 90f) % (w + 140f)) - 120f
-        drawLine(Color.White.copy(alpha = 0.18f), Offset(x, y), Offset(x + 90f, y + sin(t + i) * 4f), 1.4f)
-    }
-    // ocean ripples
-    if (sc.ocean) for (i in 0 until 3) {
-        val r = ((t * 0.35f + i / 3f) % 1f)
-        drawOval(Color(0xFF9BD8FF).copy(alpha = 0.35f * (1f - r)), Offset(w * 0.5f - w * 0.3f * r, h * 0.95f - 8f * r), Size(w * 0.6f * r, 16f * r), style = Stroke(1.5f))
-    }
-    // fireflies
-    if (sc.forest || sc.night || (!sc.rain && !sc.horror)) for (f in flies) {
-        val x = (f.x + sin(t * 0.3f + f.v) * 0.05f) * w; val y = (f.y + cos(t * 0.4f + f.v) * 0.04f) * h
-        val a = (0.5f + 0.5f * sin(t * 2.2f + f.v * 3f)).coerceIn(0f, 1f)
-        val c = if (sc.horror) Color(0xFFFF4040) else Color(0xFFD6FF6B)
-        drawCircle(Brush.radialGradient(listOf(c.copy(alpha = a), Color.Transparent), Offset(x, y), 10f * f.s), 10f * f.s, Offset(x, y))
-    }
-    // horror
-    if (sc.horror) {
-        for (e in eyes) {
-            val vis = sin(t * 0.7f + e.v)
-            if (vis > 0.2f && abs(sin(t * 1.9f + e.v * 2f)) > 0.06f) {
-                val a = ((vis - 0.2f) * 1.4f).coerceIn(0f, 1f); val x = e.x * w; val y = e.y * h
-                drawOval(Color(0xFFFF1A1A).copy(alpha = a), Offset(x - 9f * e.s, y), Size(5f * e.s, 3f * e.s))
-                drawOval(Color(0xFFFF1A1A).copy(alpha = a), Offset(x + 4f * e.s, y), Size(5f * e.s, 3f * e.s))
+        var last = t0
+        while (true) {
+            withFrameNanos { n ->
+                val dt = (n - last) / 1e9f; last = n
+                val k = 1f - Math.pow(0.94, (dt * 24f).toDouble()).toFloat()
+                val tg = tagsNow()
+                for (key in hs.keys) hs.v[key] = hs[key] + ((tg[key] ?: 0f) - hs[key]) * k
+                t = (n - t0) / 1e9f
             }
         }
-        for (i in 0 until 4) {
-            val x = ((t * (14f + i * 5f) + i * w * 0.3f) % (w * 1.3f)) - w * 0.15f
-            drawOval(Color(0xFFFFB0B0).copy(alpha = 0.08f), Offset(x, h * (0.6f + i * 0.07f)), Size(w * 0.5f, h * 0.06f))
-        }
     }
-    // lightning
-    if (sc.storm) {
-        val k = (t % 7f)
-        if (k < 0.18f || (k > 0.3f && k < 0.4f)) drawRect(Color.White.copy(alpha = 0.22f), size = size)
+    val dens = LocalDensity.current.density
+    var geo by remember { mutableStateOf<Geo?>(null) }
+    Box(modifier) {
+        Canvas(Modifier.fillMaxSize()) {
+            val f = if (dens > 1.5f) dens / 1.5f else 1f
+            val w = size.width / f; val h = size.height / f
+            var gg = geo
+            if (gg == null || abs(gg.w - w) > 1f || abs(gg.h - h) > 1f) { gg = Geo(w, h); geo = gg }
+            scale(f, f, Offset.Zero) { sceneDraw(gg, hs, t, w, h, Engine.playing) }
+        }
     }
 }
 
-private fun DrawScope.tree(x: Float, baseY: Float, th: Float, col: Color, sc: Scene, t: Float, ph: Float) {
-    val sway = if (sc.wind || sc.storm) sin(t * 1.6f + ph * 6f) * th * 0.03f else sin(t * 0.5f + ph * 6f) * th * 0.008f
-    val tw = th * 0.5f
-    for (i in 0 until 3) {
-        val ty = baseY - th * (0.22f + i * 0.25f); val ww = tw * (1f - i * 0.28f)
-        val p = Path().apply { moveTo(x + sway * (i + 1) * 0.5f, ty - th * 0.34f); lineTo(x - ww / 2, ty); lineTo(x + ww / 2, ty); close() }
-        drawPath(p, col)
-    }
-    drawRect(col, Offset(x - 2f, baseY - th * 0.12f), Size(4f, th * 0.12f))
+private fun DrawScope.ell(cx: Float, cy: Float, rx: Float, ry: Float, c: Color) {
+    if (rx <= 0f || ry <= 0f) return
+    drawOval(c, Offset(cx - rx, cy - ry), Size(rx * 2, ry * 2))
 }
 
-private fun DrawScope.owl(base: Offset, hh: Float, t: Float, sc: Scene) {
-    val bw = hh * 0.62f; val bob = sin(t * 1.1f) * 1.2f
-    val body = Color(0xFF6B4A32); val belly = Color(0xFFD9B88F); val dark = Color(0xFF3B281B)
-    val cx = base.x; val bottom = base.y + bob
-    drawOval(body, Offset(cx - bw / 2, bottom - hh * 0.85f), Size(bw, hh * 0.85f))
-    drawOval(belly, Offset(cx - bw * 0.32f, bottom - hh * 0.6f), Size(bw * 0.64f, hh * 0.5f))
-    for (i in 0 until 3) for (j in 0..1) drawArc(dark.copy(alpha = 0.5f), 200f, 140f, false, Offset(cx - bw * 0.2f + j * bw * 0.22f, bottom - hh * 0.5f + i * hh * 0.1f), Size(bw * 0.18f, hh * 0.08f), style = Stroke(1.4f))
-    // ears
-    val e1 = Path().apply { moveTo(cx - bw * 0.46f, bottom - hh * 0.72f); lineTo(cx - bw * 0.4f, bottom - hh * 1.0f); lineTo(cx - bw * 0.15f, bottom - hh * 0.8f); close() }
-    val e2 = Path().apply { moveTo(cx + bw * 0.46f, bottom - hh * 0.72f); lineTo(cx + bw * 0.4f, bottom - hh * 1.0f); lineTo(cx + bw * 0.15f, bottom - hh * 0.8f); close() }
-    drawPath(e1, body); drawPath(e2, body)
-    // eyes
-    val ey = bottom - hh * 0.66f; val er = hh * 0.13f
-    val blink = (t % 5f) < 0.14f
-    val glow = if (sc.horror) Color(0xFFFF3B3B) else Color(0xFFFFD54A)
-    for (sx in listOf(-1f, 1f)) {
-        val c = Offset(cx + sx * bw * 0.2f, ey)
-        drawCircle(Color(0xFFFFF4D6), er * 1.2f, c)
-        if (blink) drawLine(dark, c + Offset(-er, 0f), c + Offset(er, 0f), 2.4f)
-        else {
-            drawCircle(glow, er, c)
-            drawCircle(Color.Black, er * 0.5f, c + Offset(sin(t * 0.6f) * er * 0.25f, 0f))
-            drawCircle(Color.White.copy(alpha = 0.9f), er * 0.17f, c + Offset(-er * 0.25f, -er * 0.3f))
+private fun DrawScope.sceneDraw(G: Geo, S: HS, t: Float, W: Float, H: Float, playing: Boolean) {
+    // background
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF050A26), Color(0xFF0B1A52), Color(0xFF14307A)), 0f, H), size = Size(W, H))
+    drawCircle(Brush.radialGradient(listOf(rgba(150, 190, 255, .35f), rgba(150, 190, 255, 0f)), Offset(G.mx, G.my), G.mr * 5), G.mr * 5, Offset(G.mx, G.my))
+    drawCircle(rgba(232, 242, 255, .95f), G.mr, Offset(G.mx, G.my))
+    for (c in listOf(floatArrayOf(-.3f, -.2f, .22f), floatArrayOf(.25f, .15f, .16f), floatArrayOf(.05f, .45f, .12f))) drawCircle(rgba(170, 195, 235, .35f), c[2] * G.mr, Offset(G.mx + c[0] * G.mr, G.my + c[1] * G.mr))
+    // owl branch and body
+    val dark = Color(0xFF02061A)
+    for ((a, b, wd) in G.branch) drawLine(dark, a, b, wd, StrokeCap.Round)
+    for ((lx, ly, ang) in G.leafSpots) rotate(ang * 57.2958f, Offset(lx, ly)) { ell(lx + G.u * .18f, ly, G.u * .22f, G.u * .09f, dark) }
+    drawPath(G.owlTail, dark); drawPath(G.owlBody, dark); drawPath(G.owlEars, dark); drawPath(G.owlHead, dark)
+    for (s in listOf(-1f, 1f)) ell(G.ox + s * G.u * .27f, G.by - G.u * 1.8f, G.u * .3f, G.u * .32f, Color(0xE60B1C58))
+    drawPath(G.owlLines, Color(0xFF0D2370), style = Stroke(max(.6f, G.u * .05f), cap = StrokeCap.Round))
+    drawPath(G.owlBeak, Color(0xFFE9A44A))
+    drawPath(G.owlFeet, dark, style = Stroke(G.u * .09f, cap = StrokeCap.Round))
+    for ((p, c) in G.hills) drawPath(p, c)
+    drawPath(G.farTrees, rgba(10, 29, 92, .55f)); drawPath(G.nearTrees, rgba(6, 17, 58, .8f))
+    // owl eyes
+    run {
+        val bl = if ((t % 7.3f) > 7.1f) .12f else 1f; val look = sin(t * .3f) * G.owlR * .07f; val er = G.owlR * .2f
+        for (s in listOf(-1f, 1f)) {
+            val cx = G.owlX + s * G.owlR * .27f + look
+            drawCircle(Brush.radialGradient(listOf(rgba(255, 179, 32, .55f), rgba(255, 179, 32, 0f)), Offset(cx, G.owlY), er * 2.6f), er * 2.6f, Offset(cx, G.owlY))
+            ell(cx, G.owlY, er, er * bl, Color(0xFFFFC94D))
+        }
+        for (s in listOf(-1f, 1f)) ell(G.owlX + s * G.owlR * .27f + look * 2, G.owlY, er * .32f, er * .8f * bl, Color(0xFF04081A))
+    }
+    val dk = max(S["storm"] * .55f, S["rain"] * .3f)
+    if (dk > .01f) drawRect(rgba(4, 8, 24, dk), size = Size(W, H))
+    val sk = 1f - S["storm"] * .85f - S["rain"] * .55f
+    if (sk > .05f) for (s in stars) drawRect(rgba(215, 232, 255, (.2f + .5f * (.5f + .5f * sin(t * s.z + s.p))) * sk), Offset(s.x * W, s.y * H), Size(s.z * 1.6f, s.z * 1.6f))
+    if (S["dream"] > .02f) for (k in 0 until 2) {
+        val p = Path(); p.moveTo(0f, H * .6f)
+        var x = 0f
+        while (x <= W) { p.lineTo(x, H * (.3f + k * .08f) + sin(x * .01f + t * (.3f + k * .12f) + k) * H * .07f); x += 40f }
+        p.lineTo(W, H * .6f); p.close()
+        val c = hsl(190f + k * 50f, .9f, .6f, ((.1f) * S["dream"]).coerceIn(0f, 1f))
+        drawPath(p, Brush.verticalGradient(listOf(Color.Transparent, c, Color.Transparent), H * .1f, H * .6f), blendMode = BlendMode.Plus)
+    }
+    if (S["sea"] > .02f) {
+        val top = H * .78f
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF1346A8), Color(0xFF06113A)).map { it.copy(alpha = S["sea"]) }, top, H), Offset(0f, top), Size(W, H - top))
+        for (k in 0 until 3) {
+            val p = Path(); var x = 0f; var first = true
+            while (x <= W) { val y = top + (k + .5f) * (H - top) / 3 + sin(x * .02f + t * (.9f + k * .3f) + k) * (2 + k); if (first) { p.moveTo(x, y); first = false } else p.lineTo(x, y); x += 16f }
+            drawPath(p, rgba(150, 205, 255, .5f * S["sea"]), style = Stroke(1.5f))
         }
     }
-    val beak = Path().apply { moveTo(cx - hh * 0.04f, ey + er * 1.2f); lineTo(cx + hh * 0.04f, ey + er * 1.2f); lineTo(cx, ey + er * 2.2f); close() }
-    drawPath(beak, Color(0xFFE8A33A))
-    drawLine(Color(0xFFE8A33A), Offset(cx - bw * 0.14f, bottom + 1f), Offset(cx - bw * 0.14f, bottom + 4f), 3f)
-    drawLine(Color(0xFFE8A33A), Offset(cx + bw * 0.14f, bottom + 1f), Offset(cx + bw * 0.14f, bottom + 4f), 3f)
+    if (S["forest"] > .02f) drawPath(G.pines, Color(0xFF030819).copy(alpha = S["forest"]))
+    if (S["forest"] > .02f) drawRect(Color(0xFF030819).copy(alpha = S["forest"]), Offset(0f, H * .93f), Size(W, H * .07f))
+    if (S["city"] > .02f) {
+        val a = S["city"]
+        for (b in G.bldg) drawRect(Color(0xFF050B25).copy(alpha = a), Offset(b[0], b[1]), Size(b[2], b[3]))
+        for ((x, y, c) in G.wins) drawRect(c.copy(alpha = c.alpha * a), Offset(x, y), Size(2.5f, 3.5f))
+    }
+    if (S["fire"] > .02f) {
+        val fl = .75f + .25f * sin(t * 9f) * sin(t * 5.3f)
+        drawRect(Brush.radialGradient(listOf(rgba(255, 150, 60, .6f * S["fire"] * fl), rgba(255, 90, 40, .2f * S["fire"]), rgba(255, 90, 40, 0f)), Offset(W / 2, H), H * .9f), size = Size(W, H))
+        for (e in embers) {
+            val y = (1 - ((e.y + t * .14f * e.z) % 1f)) * H; val x = e.x * W + sin(t * 1.3f + e.p) * 18
+            drawRect(rgba(255, (150 + e.z * 70).toInt(), 70, .9f * S["fire"] * y / H), Offset(x, y), Size(e.z * 3, e.z * 3))
+        }
+    }
+    if (S["forest"] > .05f) for (f in flies) {
+        val x = f.x * W + sin(t * .4f + f.p) * 30; val y = f.y * H + cos(t * .55f + f.p) * 14
+        drawRect(rgba(190, 255, 230, S["forest"] * (.2f + .7f * max(0f, sin(t * 1.5f + f.p)))), Offset(x, y), Size(2.4f, 2.4f))
+    }
+    val puff = { cx: Float, cy: Float, pw: Float, ph: Float, a: Float ->
+        drawOval(Brush.radialGradient(listOf(rgba(30, 44, 98, .95f * a), rgba(30, 44, 98, 0f)), Offset(cx + pw / 2, cy + ph / 2), pw / 2), Offset(cx, cy), Size(pw, ph))
+    }
+    if (S["fog"] > .02f) for (k in 0 until 3) { val cx = (((t * .012f * (1 + k * .5f) + k * .37f) % 1.5f) - .25f) * W; puff(cx - W * .3f, H * (.62f + k * .08f), W * .6f, H * .3f, S["fog"] * .5f) }
+    if (S["leaves"] > .02f) for (f in leaves) {
+        val x = ((((f.x - t * .025f * f.z) % 1f) + 1f) % 1f) * W + sin(t * 1.3f + f.p) * 14; val y = ((f.y + t * .05f * f.z) % 1f) * H
+        rotate((t * 1.6f + f.p) * 57.2958f, Offset(x, y)) { ell(x, y, 3.2f * f.z, 1.5f * f.z, rgba(210, 150, 70, .65f * S["leaves"])) }
+    }
+    if (S["water"] > .02f) for (b in bubs) {
+        val y = H - ((b.y + t * .07f * b.z) % 1f) * H * .55f; val x = b.x * W + sin(t * 1.5f + b.p) * 6; val r = 1.4f + b.z * 2.2f
+        drawCircle(rgba(170, 225, 255, .55f * S["water"]), r, Offset(x, y), style = Stroke(1f))
+    }
+    if (S["bats"] > .02f) for (k in 0 until 3) {
+        val ph = (t * .05f * (1 + k * .3f) + k * .33f) % 1f; val x = (1 - ph) * (W + 60) - 30; val y = H * (.22f + k * .1f) + sin(t * 2.2f + k * 2) * H * .06f
+        val fl = sin(t * 14f + k) * .6f; val s = 6 + k * 1.5f
+        val p = Path(); p.moveTo(x, y); p.quadraticBezierTo(x - s * .6f, y - s * (.7f + fl), x - s * 1.5f, y + s * .1f); p.quadraticBezierTo(x - s * .8f, y + s * .1f, x, y + s * .35f)
+        p.quadraticBezierTo(x + s * .8f, y + s * .1f, x + s * 1.5f, y + s * .1f); p.quadraticBezierTo(x + s * .6f, y - s * (.7f + fl), x, y); p.close()
+        drawPath(p, rgba(2, 5, 16, .9f * S["bats"]))
+    }
+    if (S["notes"] > .02f && playing) for (n in notes) {
+        val ph = (t * .05f * n.z + n.y) % 1f; val x = n.x * W + sin(t * .9f + n.p) * 12; val y = H * .85f - ph * H * .7f; val al = sin(ph * PI.toFloat())
+        val c = rgba(190, 225, 255, .75f * S["notes"] * al)
+        ell(x, y, 2.6f * n.z, 1.9f * n.z, c); drawRect(c, Offset(x + 2 * n.z, y - 8 * n.z), Size(1f, 8 * n.z))
+    }
+    if (S["shoot"] > .02f) {
+        val ph = (t * .07f) % 1f
+        if (ph < .12f) { val q = ph / .12f; val x = W * (.1f + .35f * q); val y = H * (.05f + .3f * q); drawLine(rgba(235, 245, 255, (1 - q) * .9f * S["shoot"]), Offset(x, y), Offset(x - W * .08f, y - H * .1f), 1.6f) }
+    }
+    if (S["steam"] > .02f) for (k in 0 until 4) {
+        val bx = W * (.38f + k * .07f); val ph = (t * .3f + k * .27f) % 1f
+        val p = Path()
+        for (q in 0..8) { val yy = H * .9f - q * H * .055f - ph * H * .05f; val xx = bx + sin(q * .8f + t * 1.4f + k) * 5; if (q == 0) p.moveTo(xx, yy) else p.lineTo(xx, yy) }
+        drawPath(p, rgba(230, 238, 255, .28f * S["steam"]), style = Stroke(2f, cap = StrokeCap.Round))
+    }
+    if (S["lantern"] > .02f) for (l in lants) {
+        val ph = (t * .012f * l.z + l.y) % 1f; val x = l.x * W + sin(t * .4f + l.p) * 10; val y = H * 1.05f - ph * H * 1.2f; val s = 3 + l.z * 3
+        drawCircle(Brush.radialGradient(listOf(rgba(255, 200, 110, .6f * S["lantern"]), rgba(255, 200, 110, 0f)), Offset(x, y), s * 3), s * 3, Offset(x, y))
+        drawRect(rgba(255, 170, 70, .9f * S["lantern"]), Offset(x - s * .5f, y - s * .7f), Size(s, s * 1.4f))
+    }
+    if (S["wind"] > .02f) for (k in 0 until 7) {
+        val sp = .05f + k * .012f; val x = (((t * sp + k * .31f) % 1.4f) - .2f) * W; val y = H * (.14f + k * .1f) + sin(t + k) * 5; val L = 36 + k * 9f
+        val p = Path(); p.moveTo(x, y); p.cubicTo(x + L * .3f, y - 5, x + L * .6f, y + 5, x + L, y - 2)
+        drawPath(p, rgba(200, 225, 255, .22f * S["wind"]), style = Stroke(1.2f, cap = StrokeCap.Round))
+    }
+    if (S["ripple"] > .02f) for (k in 0 until 4) {
+        val ph = (t * .35f + k * .25f) % 1f; val cx = W * (.18f + k * .22f + sin(k * 3f) * .05f); val r = ph * 34
+        val cy = H * (.9f + (k % 2) * .04f)
+        drawOval(rgba(170, 225, 255, (1 - ph) * .5f * S["ripple"]), Offset(cx - r, cy - r * .28f), Size(r * 2, r * .56f), style = Stroke(1f))
+    }
+    if (S["drops"] > .02f) for (d in gdrops) {
+        val ph = (t * .09f * d.z + d.y) % 1f; val x = d.x * W; val y = ph * H * .95f
+        drawLine(rgba(190, 230, 255, .18f * S["drops"]), Offset(x, y - 18 * d.z), Offset(x, y), 1.2f)
+        ell(x, y, 1.6f * d.z, 2.4f * d.z, rgba(210, 238, 255, .55f * S["drops"]))
+    }
+    if (S["horror"] > .02f) {
+        val hz = S["horror"]
+        drawCircle(rgba(230, 10, 10, hz), G.mr * 1.03f, Offset(G.mx, G.my), blendMode = BlendMode.Multiply)
+        drawRect(Brush.radialGradient(listOf(rgba(255, 30, 20, .55f * hz), rgba(170, 10, 20, .2f * hz), rgba(120, 0, 0, 0f)), Offset(G.mx, G.my), G.mr * 2.6f), size = Size(W, H))
+        val fl = sin(t * 23f) * sin(t * 7.3f)
+        drawRect(Color.Black.copy(alpha = ((.12f + max(0f, fl) * .1f) * hz).coerceIn(0f, 1f)), size = Size(W, H))
+        heyes.forEachIndexed { k, e ->
+            val ph = (t * .25f + e.p) % 1f
+            if (ph < .7f) {
+                val a = sin(ph / .7f * PI.toFloat()) * hz; val bl = if (sin(t * 3f + k * 9) > .96f) .2f else 1f
+                for (dx in listOf(-3f, 3f)) {
+                    drawCircle(Brush.radialGradient(listOf(rgba(255, 40, 30, a * .5f), rgba(255, 40, 30, 0f)), Offset(e.x * W + dx, e.y * H), 6f), 6f, Offset(e.x * W + dx, e.y * H))
+                    ell(e.x * W + dx, e.y * H, 1.6f, 1.1f * bl, rgba(255, 40, 30, a))
+                }
+            }
+        }
+        for (k in 0 until 3) {
+            val ph = (t * .04f + k * .33f) % 1f; val x = W * (.15f + k * .3f) + sin(t * .7f + k * 2) * 18; val y = H * (.85f - ph * .65f)
+            val c = rgba(210, 225, 255, sin(ph * PI.toFloat()) * .16f * hz)
+            ell(x, y, 9f, 16f, c); ell(x - 4, y - 14, 6f, 6f, c)
+        }
+        if (sin(t * .37f) > .985f) drawRect(Color.White.copy(alpha = .25f * hz), size = Size(W, H))
+    }
+    val cl = max(S["rain"], S["storm"])
+    if (cl > .02f) for (k in 0 until 5) { val cx = (((k * .24f + t * .01f * (1 + k * .2f)) % 1.3f) - .15f) * W; puff(cx - W * .2f, H * (.02f + (k % 3) * .05f), W * .4f, H * .3f, cl * .9f) }
+    if (S["rain"] > .02f) {
+        val wd = S["rain"]
+        val p = Path()
+        for (d in drops) { val y = ((d.y + t * d.z * 1.7f) % 1f) * H; val x = (((d.x * W - y * .2f) % W) + W) % W; p.moveTo(x, y); p.lineTo(x - 4 * d.z, y + 15 * d.z) }
+        drawPath(p, rgba(200, 225, 255, .75f * wd), style = Stroke(1.4f))
+        for (r in rips) { val ph = (t * 1.3f + r.p) % 1f; val rx = ph * 11; drawOval(rgba(200, 225, 255, .5f * wd), Offset(r.x * W - rx - .1f, r.y * H - rx * .3f - .1f), Size((rx + .1f) * 2, (rx * .3f + .1f) * 2), style = Stroke(1f)) }
+    }
+    if (S["snow"] > .02f) for (f in flakes) {
+        val x = ((f.x + t * .02f * f.z) % 1f) * W + sin(t + f.p) * 10; val y = ((f.y + t * .07f * f.z) % 1f) * H
+        drawCircle(rgba(238, 245, 255, .85f * S["snow"]), f.z * 2.4f, Offset(x, y))
+    }
+    if (S["storm"] > .3f && t > S.nextBolt) {
+        S.flash = 1f; S.nextBolt = t + 4 + (Math.random() * 8).toFloat()
+        val pts = ArrayList<Offset>(); pts.add(Offset(W * (.2f + (Math.random() * .6f).toFloat()), 0f))
+        while (pts.last().y < H * .8f) { val p = pts.last(); pts.add(Offset(p.x + ((Math.random() - .5) * W * .07).toFloat(), p.y + H * .1f)) }
+        S.bolt = pts
+    }
+    if (S.flash > .03f) {
+        drawRect(rgba(190, 210, 255, S.flash * .4f), size = Size(W, H))
+        S.bolt?.let { b -> val p = Path(); b.forEachIndexed { i, o -> if (i == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y) }; drawPath(p, rgba(245, 250, 255, S.flash), style = Stroke(2.2f)) }
+        S.flash *= .96f
+    }
 }

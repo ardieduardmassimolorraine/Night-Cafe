@@ -91,7 +91,7 @@ class PlayService : Service() {
                     cmd == "prev" -> Engine.skip(-1)
                     cmd == "stop" -> Engine.clearAll()
                     cmd == "surprise" -> Engine.surprise()
-                    cmd.startsWith("preset:") -> Catalog.presets.firstOrNull { it.name == cmd.substring(7) }?.let { Engine.usePreset(it) }
+                    cmd.startsWith("preset:") -> Lib.mixOf(cmd.substring(7))?.let { Engine.usePreset(it) }
                     cmd.startsWith("sleep:") -> { Engine.setTimer(cmd.substring(6).toIntOrNull() ?: 30, 0); if (!Engine.playing && Engine.active.isNotEmpty()) Engine.playAll(true) }
                 }
             }

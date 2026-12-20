@@ -7,7 +7,7 @@ import org.json.JSONObject
 data class Sec(val name: String, val icon: String, val hue: Float)
 data class Def(val id: String, val name: String, val section: String, val icon: String, val hue: Float)
 data class Song(val id: String, val name: String, val sub: String, val file: String, val g: Float, val dur: Int, val loop: Boolean)
-data class Fx(val eq: List<Int>?, val space: String?, val mix: Int?)
+data class Fx(val eq: List<Int>?, val space: String?, val mix: Int?, val dist: Int? = null, val sway: Int? = null, val comp: String? = null)
 data class Preset(val name: String, val cat: String, val desc: String, val s: Map<String, Int>, val fx: Fx?)
 data class FxPreset(val name: String, val desc: String, val fx: Fx)
 
@@ -31,7 +31,10 @@ object Catalog {
         if (a != null) eq = List(a.length()) { Math.round(a.optDouble(it, 0.0)).toInt() }
         val sp = if (o.has("space")) o.optString("space") else null
         val mx = if (o.has("mix")) o.optInt("mix") else null
-        return Fx(eq, sp, mx)
+        val ds = if (o.has("dist")) o.optInt("dist") else null
+        val sw = if (o.has("sway")) o.optInt("sway") else null
+        val cp = if (o.has("comp")) o.optString("comp") else null
+        return Fx(eq, sp, mx, ds, sw, cp)
     }
 
     fun load(c: Context) {
