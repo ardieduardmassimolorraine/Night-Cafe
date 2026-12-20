@@ -31,8 +31,8 @@ class PlayService : Service() {
         try {
             session = MediaSession(this, "NightCafe").apply {
                 setCallback(object : MediaSession.Callback() {
-                    override fun onPlay() { Engine.setPlaying(true) }
-                    override fun onPause() { Engine.setPlaying(false) }
+                    override fun onPlay() { Engine.playAll(true) }
+                    override fun onPause() { Engine.playAll(false) }
                     override fun onSkipToNext() { Engine.skip(1) }
                     override fun onSkipToPrevious() { Engine.skip(-1) }
                     override fun onStop() { Engine.clearAll() }
@@ -92,7 +92,7 @@ class PlayService : Service() {
                     cmd == "stop" -> Engine.clearAll()
                     cmd == "surprise" -> Engine.surprise()
                     cmd.startsWith("preset:") -> Catalog.presets.firstOrNull { it.name == cmd.substring(7) }?.let { Engine.usePreset(it) }
-                    cmd.startsWith("sleep:") -> { Engine.setTimer(cmd.substring(6).toIntOrNull() ?: 30, 0); if (!Engine.playing && Engine.active.isNotEmpty()) Engine.setPlaying(true) }
+                    cmd.startsWith("sleep:") -> { Engine.setTimer(cmd.substring(6).toIntOrNull() ?: 30, 0); if (!Engine.playing && Engine.active.isNotEmpty()) Engine.playAll(true) }
                 }
             }
         } catch (e: Throwable) { }

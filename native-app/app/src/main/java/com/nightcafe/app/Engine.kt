@@ -76,8 +76,8 @@ object Engine {
             .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build())
             .setOnAudioFocusChangeListener { c ->
                 when (c) {
-                    AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (playing) { resumeOnGain = true; setPlaying(false) }
-                    AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnGain) { resumeOnGain = false; setPlaying(true) }
+                    AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (playing) { resumeOnGain = true; playAll(false) }
+                    AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnGain) { resumeOnGain = false; playAll(true) }
                 }
             }.build()
     }
@@ -196,7 +196,7 @@ object Engine {
         loops[id] = p
         attachFx(p)
         p.prepare()
-        if (!playing) setPlaying(true) else { p.playWhenReady = true; changed() }
+        if (!playing) playAll(true) else { p.playWhenReady = true; changed() }
     }
     private fun queueFor(id: String): List<String> {
         Catalog.songMap[id]?.let { s -> return Catalog.songs.filter { it.sub == s.sub }.map { it.id } }
@@ -229,7 +229,7 @@ object Engine {
         p.prepare()
         val known = s?.dur ?: customs.firstOrNull { it.id == id }?.dur ?: 0
         if (randStart && !loopIt && known > 60) p.seekTo((known * 1000L * (0.05 + Math.random() * 0.55)).toLong())
-        if (!playing) setPlaying(true) else { p.playWhenReady = true; changed() }
+        if (!playing) playAll(true) else { p.playWhenReady = true; changed() }
     }
     private fun songEnded() {
         val id = songId ?: return
@@ -259,7 +259,7 @@ object Engine {
         curPreset = ""
         changed()
     }
-    fun setPlaying(v: Boolean) {
+    fun playAll(v: Boolean) {
         playing = v
         if (v) { try { am.requestAudioFocus(focusReq) } catch (e: Throwable) { } }
         loops.values.forEach { it.playWhenReady = v }
@@ -267,8 +267,8 @@ object Engine {
         changed()
     }
     fun togglePlay() {
-        if (playing) setPlaying(false)
-        else if (active.isEmpty()) surprise() else setPlaying(true)
+        if (playing) playAll(false)
+        else if (active.isEmpty()) surprise() else playAll(true)
     }
     fun surprise() { Catalog.presets.randomOrNull()?.let { applyPreset(it) } }
 
@@ -280,7 +280,7 @@ object Engine {
         playing = true
         for ((id, v) in p.s) { if (Catalog.defMap.containsKey(id) || Catalog.songMap.containsKey(id)) { if (active.containsKey(id)) { active[id] = v } else start(id, v) } }
         refreshVolumes()
-        setPlaying(true)
+        playAll(true)
     }
     fun applyFxPreset(f: FxPreset) {
         f.fx.eq?.let { e -> for (i in 0 until 10) eq[i] = e.getOrElse(i) { 0 } }
@@ -336,7 +336,7 @@ object Engine {
     fun setTimer(stopMin: Int, startMin: Int) {
         val now = System.currentTimeMillis()
         timerStop = if (stopMin > 0) now + startMin * 60000L + stopMin * 60000L else 0L
-        if (startMin > 0) { timerStart = now + startMin * 60000L; setPlaying(false) } else { timerStart = 0L; if (!playing && active.isNotEmpty()) setPlaying(true) }
+        if (startMin > 0) { timerStart = now + startMin * 60000L; playAll(false) } else { timerStart = 0L; if (!playing && active.isNotEmpty()) playAll(true) }
         fadeMul = 1f
         holdWake(timerStop > 0 || timerStart > 0)
         message = if (stopMin > 0) "Timer set" else "Timer cleared"
@@ -355,10 +355,10 @@ object Engine {
         override fun run() {
             try {
                 val now = System.currentTimeMillis()
-                if (timerStart > 0 && now >= timerStart) { timerStart = 0; fadeMul = 1f; setPlaying(true) }
+                if (timerStart > 0 && now >= timerStart) { timerStart = 0; fadeMul = 1f; playAll(true) }
                 if (timerStop > 0 && timerStart == 0L) {
                     val rem = (timerStop - now) / 1000f
-                    if (rem <= 0) { timerStop = 0; fadeMul = 1f; refreshVolumes(); setPlaying(false); holdWake(false) }
+                    if (rem <= 0) { timerStop = 0; fadeMul = 1f; refreshVolumes(); playAll(false); holdWake(false) }
                     else if (rem <= fade && playing) { fadeMul = rem / fade; refreshVolumes() }
                 } else if (fadeMul != 1f) { fadeMul = 1f; refreshVolumes() }
             } catch (e: Throwable) { }
