@@ -313,7 +313,7 @@ object Engine {
         try {
             val rv = reverb
             if (rv != null && fxOn && space != "none") p.setAuxEffectInfo(AuxEffectInfo(rv.id, (mix / 100f * 0.9f).coerceIn(0f, 1f)))
-            else p.setAuxEffectInfo(AuxEffectInfo(C.AUX_EFFECT_ID_NONE, 0f))
+            else p.setAuxEffectInfo(AuxEffectInfo(AuxEffectInfo.NO_AUX_EFFECT_ID, 0f))
         } catch (e: Throwable) { }
     }
     fun applyFxAll() {
