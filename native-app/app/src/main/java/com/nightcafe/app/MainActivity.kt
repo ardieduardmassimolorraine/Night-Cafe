@@ -1,0 +1,65 @@
+package com.nightcafe.app
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+
+class MainActivity : ComponentActivity() {
+    private var pendingSection = "Cozy"
+    private lateinit var permLauncher: androidx.activity.result.ActivityResultLauncher<Array<String>>
+    private lateinit var pickLauncher: androidx.activity.result.ActivityResultLauncher<Array<String>>
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        Engine.init(applicationContext)
+        permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { askBattery() }
+        pickLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            uris?.forEach { Engine.addCustom(it, pendingSection) }
+        }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = ACC, background = BG, surface = CARD)) {
+                AppRoot(
+                    onAdd = { sec -> pendingSection = sec; pickLauncher.launch(arrayOf("audio/*", "application/ogg", "application/octet-stream")) },
+                    onPerms = { requestAll() }
+                )
+            }
+        }
+        val p = getSharedPreferences("nc", MODE_PRIVATE)
+        if (!p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); requestAll() }
+        WidgetUtil.refresh(this)
+    }
+
+    private fun requestAll() {
+        val l = ArrayList<String>()
+        if (Build.VERSION.SDK_INT >= 33) { l.add(Manifest.permission.POST_NOTIFICATIONS); l.add(Manifest.permission.READ_MEDIA_AUDIO) }
+        else l.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        permLauncher.launch(l.toTypedArray())
+    }
+
+    private fun askBattery() {
+        try {
+            val pm = getSystemService(POWER_SERVICE) as PowerManager
+            if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:$packageName")))
+            }
+        } catch (e: Throwable) { }
+    }
+}

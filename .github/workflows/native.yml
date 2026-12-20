@@ -1,0 +1,40 @@
+name: Build Native APK
+on:
+  push:
+    branches: ['nativerel']
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v3
+        with: { gradle-version: '8.7' }
+      - name: Build
+        run: |
+          set -o pipefail
+          mkdir -p native-app/app/src/main/assets/sounds native-app/app/src/main/assets/music
+          cp -r www/sounds/. native-app/app/src/main/assets/sounds/
+          cp -r www/music/. native-app/app/src/main/assets/music/
+          cd native-app
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee ../build.log
+      - name: Publish APK
+        run: |
+          cp native-app/app/build/outputs/apk/debug/app-debug.apk NightCafe-Native.apk
+          gh release create "native-${{ github.run_number }}" NightCafe-Native.apk --title "Night Café Native ${{ github.run_number }}" --notes "NightCafe-Native.apk"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Save log
+        if: always()
+        run: |
+          mkdir -p /tmp/l && cp build.log /tmp/l/ 2>/dev/null || true
+          tail -120 build.log > /tmp/l/tail.txt 2>/dev/null || true
+          grep -E "^e: |error:|FAILED|What went wrong" -A2 build.log | head -150 > /tmp/l/errors.txt 2>/dev/null || true
+          git config user.name ci && git config user.email ci@example.com
+          git checkout --orphan buildlog && git rm -rf . -q
+          cp /tmp/l/* . && git add build.log tail.txt errors.txt && git commit -qm "build log" && git push -f origin buildlog

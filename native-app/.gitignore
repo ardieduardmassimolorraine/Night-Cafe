@@ -1,0 +1,6 @@
+build/
+.gradle/
+*.iml
+local.properties
+app/src/main/assets/sounds/
+app/src/main/assets/music/
