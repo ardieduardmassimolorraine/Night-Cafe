@@ -177,10 +177,11 @@ object Engine {
         return if (c != null) customs.filter { it.song && it.sub == c.sub }.map { it.id } else listOf(id)
     }
     fun playSong(id: String, q: List<String>, vol: Int = 70, fromStart: Boolean = false) {
+        val keepVol = songId?.let { active[it] }
         songId?.let { if (it != id) { active.remove(it); Mixer.stop(it) } else Mixer.stop(it) }
         queue = q
         songId = id
-        active[id] = if (active[id] != null) active[id]!! else vol
+        active[id] = active[id] ?: keepVol ?: vol
         val s = Catalog.songMap[id]
         val loopIt = s?.loop == true
         val known = s?.dur ?: customs.firstOrNull { it.id == id }?.dur ?: 0
@@ -197,7 +198,7 @@ object Engine {
         when (endMode) {
             "repeat" -> playSong(id, queue, 70, true)
             "stop" -> stop(id)
-            "shuffle" -> { val o = queue.filter { it != id }; if (o.isEmpty()) stop(id) else playSong(o.random(), queue) }
+            "shuffle" -> { val o = queue.filter { it != id }; if (o.isEmpty()) stop(id) else playSong(o.random(), queue, 70, true) }
             else -> skip(1)
         }
     }
@@ -206,7 +207,7 @@ object Engine {
         if (queue.isEmpty()) return
         val i = queue.indexOf(id)
         val n = if (endMode == "shuffle") queue.random() else queue[((if (i < 0) 0 else i) + dir + queue.size) % queue.size]
-        playSong(n, queue)
+        playSong(n, queue, 70, true)
     }
     fun setVol(id: String, v: Int) { if (active.containsKey(id)) { active[id] = v; Mixer.setLevel(id, levelFor(id)) } }
     fun stop(id: String) {

@@ -48,8 +48,8 @@ fun SoundTile(it: Item, editing: Boolean, key: String, arr: List<Item>, onMove: 
     val shape = RoundedCornerShape(14.dp)
     val bg = if (on) Brush.linearGradient(listOf(Color(0xBF284096), Color(0xF214214F))) else Brush.linearGradient(listOf(Color(0x80 shl 24 or 0x1C2C6C), Color(0xEB0C132E)))
     Column(
-        modifier.clip(shape).background(bg).border(1.dp, if (on) hsl(h, .9f, .66f, .75f) else LINE, shape)
-            .clickable { Engine.toggle(id, if (it.music) 70 else 50); if (!on) Engine.curPreset = "" }.padding(8.dp, 8.dp, 9.dp, 8.dp)
+        modifier.background(bg, shape).border(1.dp, if (on) hsl(h, .9f, .66f, .75f) else LINE, shape)
+            .tap { Engine.toggle(id, if (it.music) 70 else 50); if (!on) Engine.curPreset = "" }.padding(8.dp, 8.dp, 9.dp, 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Box(Modifier.size(34.dp).clip(CircleShape).background(if (on) hsl(h, .82f, .6f) else hsl(h, .8f, .55f, .16f)), contentAlignment = Alignment.Center) {
@@ -59,13 +59,13 @@ fun SoundTile(it: Item, editing: Boolean, key: String, arr: List<Item>, onMove: 
                 Text(it.name, color = INK, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
                 Text(if (it.music) (it.sub.ifEmpty { it.section }) + (if (it.dur > 0) " · " + fmtDur(it.dur) else "") else it.section, color = if (it.music) Color(0xFF9FB4EE) else MUTE, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (it.custom || editing) Text("×", color = MUTE, fontSize = 20.sp, modifier = Modifier.clickable { onRemove(it) }.padding(horizontal = 6.dp))
+            if (it.custom || editing) Text("×", color = MUTE, fontSize = 20.sp, modifier = Modifier.tap { onRemove(it) }.padding(horizontal = 6.dp))
         }
         if (on) Box(Modifier.padding(top = 2.dp)) { NSlider((Engine.active[id] ?: 50).toFloat()) { v -> Engine.setVol(id, v.toInt()) } }
         if (editing) Row(Modifier.fillMaxWidth().padding(top = 3.dp).drawBehind { drawLine(LINE, Offset(0f, 0f), Offset(size.width, 0f), 1f) }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("‹", color = Color(0xFF9FC4FF), fontSize = 17.sp, modifier = Modifier.clickable { Lib.shift(key, arr, it, -1) }.padding(horizontal = 14.dp, vertical = 3.dp))
-            Text("⇄ Move", color = CY, fontSize = 12.5.sp, modifier = Modifier.clickable { onMove(it) }.padding(vertical = 3.dp))
-            Text("›", color = Color(0xFF9FC4FF), fontSize = 17.sp, modifier = Modifier.clickable { Lib.shift(key, arr, it, 1) }.padding(horizontal = 14.dp, vertical = 3.dp))
+            Text("‹", color = Color(0xFF9FC4FF), fontSize = 17.sp, modifier = Modifier.tap { Lib.shift(key, arr, it, -1) }.padding(horizontal = 14.dp, vertical = 3.dp))
+            Text("⇄ Move", color = CY, fontSize = 12.5.sp, modifier = Modifier.tap { onMove(it) }.padding(vertical = 3.dp))
+            Text("›", color = Color(0xFF9FC4FF), fontSize = 17.sp, modifier = Modifier.tap { Lib.shift(key, arr, it, 1) }.padding(horizontal = 14.dp, vertical = 3.dp))
         }
     }
 }
@@ -73,7 +73,7 @@ fun SoundTile(it: Item, editing: Boolean, key: String, arr: List<Item>, onMove: 
 @Composable
 fun AddTile(label: String, icon: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    Column(modifier.clip(shape).border(1.dp, LINE, shape).clickable { onClick() }.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.clip(shape).border(1.dp, LINE, shape).tap { onClick() }.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         NIcon(icon, 20.dp, CY)
         Text(label, color = MUTE, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 4.dp))
     }
@@ -87,7 +87,7 @@ fun GroupHead(name: String, icon: String, sub: String, hue: Float, buttons: List
         Text(sub, color = MUTE, fontSize = 11.5.sp)
         for ((l, f) in buttons) {
             val s = RoundedCornerShape(14.dp)
-            Text(l, color = CY, fontSize = 12.sp, modifier = Modifier.clip(s).border(1.dp, LINE, s).clickable { f() }.padding(horizontal = 10.dp, vertical = 4.dp))
+            Text(l, color = CY, fontSize = 12.sp, modifier = Modifier.clip(s).border(1.dp, LINE, s).tap { f() }.padding(horizontal = 10.dp, vertical = 4.dp))
         }
     }
     Box(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 9.dp).height(1.dp).background(Brush.horizontalGradient(listOf(hsl(hue, .9f, .66f, .55f), Color.Transparent), 0f, 900f)))
@@ -118,8 +118,8 @@ fun SoundsScreen(onAdd: (String, String) -> Unit, flash: (String) -> Unit) {
                         BasicTextField(q, { q = it }, singleLine = true, textStyle = TextStyle(color = INK, fontSize = 14.5.sp), cursorBrush = SolidColor(CY), modifier = Modifier.fillMaxWidth())
                     }
                 }
-                Box(Modifier.size(42.dp).clip(CircleShape).background(if (editing) CY else Color.Transparent).border(1.dp, Color(0x8062E0FF), CircleShape).clickable { editing = !editing; flash(if (editing) "Edit mode: × remove, ⇄ move, ‹ › reorder, ↑ ↓ sections" else "Done") }, contentAlignment = Alignment.Center) { NIcon("sliders", 20.dp, if (editing) DARK else CY) }
-                Box(Modifier.size(42.dp).clip(CircleShape).border(1.dp, Color(0x8062E0FF), CircleShape).clickable { onAdd(section, sub) }, contentAlignment = Alignment.Center) { NIcon("plus", 20.dp, CY) }
+                Box(Modifier.size(42.dp).clip(CircleShape).background(if (editing) CY else Color.Transparent).border(1.dp, Color(0x8062E0FF), CircleShape).tap { editing = !editing; flash(if (editing) "Edit mode: × remove, ⇄ move, ‹ › reorder, ↑ ↓ sections" else "Done") }, contentAlignment = Alignment.Center) { NIcon("sliders", 20.dp, if (editing) DARK else CY) }
+                Box(Modifier.size(42.dp).clip(CircleShape).border(1.dp, Color(0x8062E0FF), CircleShape).tap { onAdd(section, sub) }, contentAlignment = Alignment.Center) { NIcon("plus", 20.dp, CY) }
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 item { Chip("All", section == "All") { section = "All"; sub = "All" } }
@@ -234,8 +234,8 @@ fun MoveDialog(m: Item, dismiss: () -> Unit, pick: (String, String) -> Unit) {
         title = { Text("Move \"" + m.name + "\" to", color = INK, fontSize = 17.sp) },
         text = {
             LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                items(Lib.allSections().filter { it != "Music" }) { s -> Text(s, color = INK, modifier = Modifier.fillMaxWidth().clickable { pick(s, "") }.padding(vertical = 10.dp)) }
-                items(Lib.subList() + listOf("My Songs").filter { it !in Lib.subList() }) { s -> Text("Music › $s", color = INK, modifier = Modifier.fillMaxWidth().clickable { pick("Music", s) }.padding(vertical = 10.dp)) }
+                items(Lib.allSections().filter { it != "Music" }) { s -> Text(s, color = INK, modifier = Modifier.fillMaxWidth().tap { pick(s, "") }.padding(vertical = 10.dp)) }
+                items(Lib.subList() + listOf("My Songs").filter { it !in Lib.subList() }) { s -> Text("Music › $s", color = INK, modifier = Modifier.fillMaxWidth().tap { pick("Music", s) }.padding(vertical = 10.dp)) }
             }
         },
         confirmButton = {}, dismissButton = { TextButton(onClick = dismiss) { Text("Cancel", color = MUTE) } }
@@ -258,7 +258,7 @@ fun NowList(flash: (String) -> Unit) {
                 Text(sec, color = MUTE, fontSize = 11.5.sp)
                 NSlider((Engine.active[id] ?: 0).toFloat()) { v -> Engine.setVol(id, v.toInt()) }
             }
-            Box(Modifier.size(32.dp).clip(CircleShape).border(1.dp, LINE, CircleShape).clickable { Engine.stop(id) }, contentAlignment = Alignment.Center) { Text("×", color = MUTE, fontSize = 18.sp) }
+            Box(Modifier.size(32.dp).clip(CircleShape).border(1.dp, LINE, CircleShape).tap { Engine.stop(id) }, contentAlignment = Alignment.Center) { Text("×", color = MUTE, fontSize = 18.sp) }
         }
     }
 }
@@ -306,7 +306,7 @@ fun PresetCard(p: Preset, modifier: Modifier = Modifier, hue: Float, icon: Strin
     Box(
         modifier.heightIn(min = 104.dp).clip(shape)
             .background(Brush.linearGradient(if (on) listOf(hsl(hue, .75f, .5f, .55f), CARD2) else listOf(hsl(hue, .7f, .45f, .38f), CARD), Offset(0f, 0f), Offset(400f, 600f)))
-            .border(1.dp, if (on) hsl(hue, .95f, .75f, .95f) else LINE, shape).clickable { onClick() }.padding(13.dp)
+            .border(1.dp, if (on) hsl(hue, .95f, .75f, .95f) else LINE, shape).tap { onClick() }.padding(13.dp)
     ) {
         Column {
             NIcon(icon, 18.dp, hsl(hue, .95f, .82f), Modifier.padding(bottom = 8.dp))
@@ -314,7 +314,7 @@ fun PresetCard(p: Preset, modifier: Modifier = Modifier, hue: Float, icon: Strin
             Text(p.desc, color = Color(0xFFCFDCFF), fontSize = 11.5.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 3.dp))
             if (p.s.isNotEmpty()) Text(p.s.keys.take(4).joinToString(" · ") { Engine.nameOf(it) }, color = MUTE, fontSize = 10.5.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 6.dp))
         }
-        if (onX != null) Text("×", color = MUTE, fontSize = 20.sp, modifier = Modifier.align(Alignment.TopEnd).clickable { onX() }.padding(8.dp, 0.dp, 2.dp, 4.dp))
+        if (onX != null) Text("×", color = MUTE, fontSize = 20.sp, modifier = Modifier.align(Alignment.TopEnd).tap { onX() }.padding(8.dp, 0.dp, 2.dp, 4.dp))
     }
 }
 
@@ -509,9 +509,9 @@ fun TimerScreen(flash: (String) -> Unit) {
                     for ((lbl, v, setter) in listOf(Triple("Start at", startAt, { x: Int -> startAt = x }), Triple("Stop at", stopAt, { x: Int -> stopAt = x }))) {
                         Column(Modifier.weight(1f)) {
                             Text(lbl, color = MUTE, fontSize = 12.sp)
-                            Row(Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF0A1030)).border(1.dp, LINE, RoundedCornerShape(12.dp)).clickable { pickTime(v, setter) }.padding(14.dp, 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF0A1030)).border(1.dp, LINE, RoundedCornerShape(12.dp)).tap { pickTime(v, setter) }.padding(14.dp, 11.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(hm(v), color = if (v < 0) MUTE else INK, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
-                                if (v >= 0) Text("×", color = MUTE, fontSize = 16.sp, modifier = Modifier.clickable { setter(-1) }) else NIcon("clock", 16.dp, MUTE)
+                                if (v >= 0) Text("×", color = MUTE, fontSize = 16.sp, modifier = Modifier.tap { setter(-1) }) else NIcon("clock", 16.dp, MUTE)
                             }
                         }
                     }

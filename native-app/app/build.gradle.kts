@@ -9,7 +9,7 @@ android {
         applicationId = "com.nightcafe.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 40
+        versionCode = 41
         versionName = "4.0"
     }
     signingConfigs {
@@ -23,8 +23,10 @@ android {
     buildTypes {
         getByName("debug") { signingConfig = signingConfigs.getByName("debug") }
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = false
             isDebuggable = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("debug")
         }
     }

@@ -34,6 +34,7 @@ class HS {
     val v = HashMap<String, Float>().also { m -> keys.forEach { m[it] = 0f } }
     operator fun get(k: String) = v[k] ?: 0f
     var flash = 0f
+    var boltAt = -10f
     var nextBolt = 0f
     var bolt: List<Offset>? = null
 }
@@ -94,12 +95,12 @@ object Weather {
         val k = 1f - Math.pow(0.94, (dt * 24f).toDouble()).toFloat()
         for (key in hs.keys) hs.v[key] = hs[key] + ((tg[key] ?: 0f) - hs[key]) * k
         if (hs["storm"] > .3f && now > hs.nextBolt) {
-            hs.flash = 1f; hs.nextBolt = now + 4 + rnd.nextFloat() * 8
+            hs.flash = 1f; hs.boltAt = now; hs.nextBolt = now + 4 + rnd.nextFloat() * 8
             val pts = ArrayList<Offset>(); pts.add(Offset(.2f + rnd.nextFloat() * .6f, 0f))
             while (pts.last().y < .8f) { val p = pts.last(); pts.add(Offset(p.x + (rnd.nextFloat() - .5f) * .07f, p.y + .1f)) }
             bolt = pts
         }
-        if (hs.flash > .03f) hs.flash *= Math.pow(0.96, (dt * 60f).toDouble()).toFloat()
+        if (hs.flash > .03f) hs.flash *= Math.pow(0.84, (dt * 60f).toDouble()).toFloat()
         t = now
     }
 }
@@ -272,7 +273,7 @@ fun WeatherOverlay() {
         var lastDraw = t0
         while (true) {
             withFrameNanos { n ->
-                if (n - lastDraw >= 30_000_000L) {
+                if (n - lastDraw >= (if (UI.scrolling()) 100_000_000L else 41_000_000L)) {
                     val dt = (n - last) / 1e9f
                     last = n; lastDraw = n
                     Weather.step(tags, dt, (n - t0) / 1e9f)
@@ -281,46 +282,62 @@ fun WeatherOverlay() {
         }
     }
     if (!anim) return
+    val d = LocalDensity.current.density
     Canvas(Modifier.fillMaxSize()) {
         val t = Weather.t
         val S = Weather.hs
-        val W = size.width; val H = size.height; val d = density
+        val W = size.width; val H = size.height
         val rain = S["rain"]
         if (rain > .02f) {
-            val p1 = Path(); val p2 = Path()
-            val n1 = (64 * min(1f, rain + .1f)).toInt()
-            for (i in 0 until n1) {
-                val z = rainSeed[i]
-                val y = ((z.y + t * 1.35f * (.8f + z.z * .4f)) % 1f) * (H + 40 * d) - 20 * d
-                val x = (((z.x * W - y * .2f) % W) + W) % W
-                p1.moveTo(x, y); p1.lineTo(x - 5f * d * z.z, y + 22f * d * z.z)
-            }
-            for (i in 0 until 40) {
-                val z = rainSeed[64 + i]
-                val y = ((z.y + t * .95f * (.8f + z.z * .4f)) % 1f) * (H + 30 * d) - 15 * d
-                val x = (((z.x * W - y * .15f) % W) + W) % W
-                p2.moveTo(x, y); p2.lineTo(x - 3f * d, y + 13f * d * z.z)
-            }
-            drawPath(p2, rgba(190, 215, 255, .26f * rain), style = Stroke(1f * d))
-            drawPath(p1, rgba(200, 225, 255, .5f * rain), style = Stroke(1.3f * d, cap = StrokeCap.Round))
+            tiles(RAIN1, 180f, 240f, t / .75f, -30f, 240f, d, W, H, rgba(169, 208, 255, .75f * .5f * rain), 1.3f)
+            tiles(RAIN2, 260f, 300f, t / 1.1f, -20f, 300f, d, W, H, rgba(144, 189, 245, .5f * .35f * rain), 1f)
         }
         val sn = S["snow"]
-        if (sn > .02f) for (i in 0 until 70) {
-            val f = snowSeed[i]
-            val x = ((f.x + t * .012f * f.z) % 1f) * W + sin(t * .8f + f.p) * 14 * d
-            val y = ((f.y + t * .05f * (.4f + f.z)) % 1f) * H
-            drawCircle(rgba(238, 245, 255, .8f * sn), (.9f + f.z * 1.9f) * d, Offset(x, y))
+        if (sn > .02f) for (i in 0 until 90) {
+            val f = snowSeed[i % snowSeed.size]
+            val layer = 1f + (i % 3)
+            val sp = .018f * layer
+            val x = (((f.x + sin(t * .25f * layer + f.p) * .02f + (i * .0137f)) % 1f) + 1f) % 1f * W + sin(t * .7f + f.p) * 16 * d
+            val y = ((f.y * 1.3f + i * .011f + t * sp * 3f) % 1f) * (H + 20 * d) - 10 * d
+            val r = (.8f + layer * .9f + f.z * .9f) * d
+            val a = (.55f + layer * .12f) * sn
+            drawCircle(Brush.radialGradient(listOf(rgba(244, 249, 255, a), rgba(214, 232, 255, a * .35f), rgba(214, 232, 255, 0f)), Offset(x, y), r * 2.6f), r * 2.6f, Offset(x, y))
         }
         val fire = S["fire"]
         if (fire > .02f) {
-            val fl = .8f + .2f * sin(t * 9f) * sin(t * 5.3f)
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, rgba(255, 110, 40, .1f * fire * fl), rgba(255, 150, 60, .34f * fire * fl)), H * .58f, H), Offset(0f, H * .58f), Size(W, H * .42f))
+            val fl = .85f + .15f * sin(t * 2f)
+            drawRect(Brush.radialGradient(listOf(rgba(255, 140, 50, .38f * fire * fl), rgba(255, 90, 40, .12f * fire * fl), Color.Transparent), Offset(W / 2, H * 1.04f), H * .5f), Offset(0f, H * .58f), Size(W, H * .42f))
         }
-        if (S.flash > .03f) drawRect(rgba(190, 210, 255, S.flash * .4f), size = Size(W, H))
+        val e = (t - S.boltAt) / .7f
+        if (e in 0f..1f) {
+            val al = when {
+                e < .08f -> e / .08f * .5f
+                e < .18f -> .5f + (e - .08f) / .10f * (.08f - .5f)
+                e < .30f -> .08f + (e - .18f) / .12f * (.4f - .08f)
+                else -> .4f * (1f - (e - .30f) / .70f)
+            }
+            drawRect(rgba(198, 216, 255, al), size = Size(W, H))
+        }
     }
 }
 
-private val rainSeed = List(104) { Pt(rr.nextFloat(), rr.nextFloat(), rr.nextFloat(), 0f) }
+private val RAIN1 = floatArrayOf(20f, 10f, -5f, 22f, 78f, 60f, -5f, 26f, 140f, 20f, -5f, 22f, 50f, 130f, -5f, 24f, 112f, 150f, -5f, 28f, 165f, 105f, -5f, 22f, 30f, 200f, -5f, 22f, 95f, 215f, -5f, 20f)
+private val RAIN2 = floatArrayOf(40f, 20f, -4f, 16f, 150f, 70f, -4f, 18f, 220f, 30f, -4f, 16f, 90f, 150f, -4f, 18f, 200f, 190f, -4f, 16f, 30f, 250f, -4f, 16f, 130f, 260f, -4f, 18f)
+
+private fun DrawScope.tiles(seg: FloatArray, tw: Float, th: Float, cycle: Float, dx: Float, dy: Float, d: Float, W: Float, H: Float, c: Color, sw: Float) {
+    val ph = cycle - Math.floor(cycle.toDouble()).toFloat()
+    val ox = dx * ph; val oy = dy * ph - th
+    val p = Path()
+    val cols = (W / (tw * d)).toInt() + 3
+    val rows = (H / (th * d)).toInt() + 3
+    for (i in -1 until cols) for (j in 0 until rows) {
+        val bx = (i * tw + ox) * d; val by = (j * th + oy) * d
+        var k = 0
+        while (k < seg.size) { p.moveTo(bx + seg[k] * d, by + seg[k + 1] * d); p.lineTo(bx + (seg[k] + seg[k + 2]) * d, by + (seg[k + 1] + seg[k + 3]) * d); k += 4 }
+    }
+    drawPath(p, c, style = Stroke(sw * d, cap = StrokeCap.Round))
+}
+
 private val snowSeed = List(70) { Pt(rr.nextFloat(), rr.nextFloat(), rr.nextFloat(), rr.nextFloat() * 6f) }
 
 private fun DrawScope.ell(cx: Float, cy: Float, rx: Float, ry: Float, c: Color) {
@@ -394,8 +411,10 @@ private fun DrawScope.sceneDraw(G: Geo, S: HS, t: Float, W: Float, H: Float, pla
         }
     }
     if (S["forest"] > .05f) for (f in flies) {
-        val x = f.x * W + sin(t * .4f + f.p) * 30; val y = f.y * H + cos(t * .55f + f.p) * 14
-        drawRect(rgba(190, 255, 230, S["forest"] * (.2f + .7f * max(0f, sin(t * 1.5f + f.p)))), Offset(x, y), Size(2.4f, 2.4f))
+        val x = f.x * W + sin(t * .4f + f.p) * 30 + sin(t * 1.1f + f.p * 2) * 6; val y = f.y * H + cos(t * .55f + f.p) * 14
+        val pl = (.25f + .75f * max(0f, sin(t * 1.5f + f.p))) * S["forest"]
+        drawCircle(Brush.radialGradient(listOf(rgba(255, 236, 130, .55f * pl), rgba(214, 255, 120, .18f * pl), rgba(214, 255, 120, 0f)), Offset(x, y), 11f), 11f, Offset(x, y))
+        drawCircle(rgba(255, 250, 200, pl), 1.7f, Offset(x, y))
     }
     val puff = { cx: Float, cy: Float, pw: Float, ph: Float, a: Float ->
         drawOval(Brush.radialGradient(listOf(rgba(30, 44, 98, .95f * a), rgba(30, 44, 98, 0f)), Offset(cx + pw / 2, cy + ph / 2), pw / 2), Offset(cx, cy), Size(pw, ph))
@@ -406,8 +425,11 @@ private fun DrawScope.sceneDraw(G: Geo, S: HS, t: Float, W: Float, H: Float, pla
         rotate((t * 1.6f + f.p) * 57.2958f, Offset(x, y)) { ell(x, y, 3.2f * f.z, 1.5f * f.z, rgba(210, 150, 70, .65f * S["leaves"])) }
     }
     if (S["water"] > .02f) for (b in bubs) {
-        val y = H - ((b.y + t * .07f * b.z) % 1f) * H * .55f; val x = b.x * W + sin(t * 1.5f + b.p) * 6; val r = 1.4f + b.z * 2.2f
-        drawCircle(rgba(170, 225, 255, .55f * S["water"]), r, Offset(x, y), style = Stroke(1f))
+        val y = H - ((b.y + t * .07f * b.z) % 1f) * H * .6f; val x = b.x * W + sin(t * 1.5f + b.p) * 7; val r = 1.6f + b.z * 2.8f
+        val a = S["water"] * sin(((H - y) / (H * .6f)).coerceIn(0f, 1f) * PI.toFloat())
+        drawCircle(Brush.radialGradient(listOf(rgba(200, 240, 255, .05f * a), rgba(150, 215, 255, .25f * a)), Offset(x, y), r), r, Offset(x, y))
+        drawCircle(rgba(190, 235, 255, .7f * a), r, Offset(x, y), style = Stroke(.9f))
+        drawCircle(rgba(255, 255, 255, .85f * a), r * .22f, Offset(x - r * .35f, y - r * .35f))
     }
     if (S["bats"] > .02f) for (k in 0 until 3) {
         val ph = (t * .05f * (1 + k * .3f) + k * .33f) % 1f; val x = (1 - ph) * (W + 60) - 30; val y = H * (.22f + k * .1f) + sin(t * 2.2f + k * 2) * H * .06f
@@ -455,8 +477,6 @@ private fun DrawScope.sceneDraw(G: Geo, S: HS, t: Float, W: Float, H: Float, pla
         val hz = S["horror"]
         drawCircle(rgba(230, 10, 10, hz), G.mr * 1.03f, Offset(G.mx, G.my), blendMode = BlendMode.Multiply)
         drawRect(Brush.radialGradient(listOf(rgba(255, 30, 20, .55f * hz), rgba(170, 10, 20, .2f * hz), rgba(120, 0, 0, 0f)), Offset(G.mx, G.my), G.mr * 2.6f), size = Size(W, H))
-        val fl = sin(t * 23f) * sin(t * 7.3f)
-        drawRect(Color.Black.copy(alpha = ((.12f + max(0f, fl) * .1f) * hz).coerceIn(0f, 1f)), size = Size(W, H))
         heyes.forEachIndexed { k, e ->
             val ph = (t * .25f + e.p) % 1f
             if (ph < .7f) {
@@ -472,7 +492,6 @@ private fun DrawScope.sceneDraw(G: Geo, S: HS, t: Float, W: Float, H: Float, pla
             val c = rgba(210, 225, 255, sin(ph * PI.toFloat()) * .16f * hz)
             ell(x, y, 9f, 16f, c); ell(x - 4, y - 14, 6f, 6f, c)
         }
-        if (sin(t * .37f) > .985f) drawRect(Color.White.copy(alpha = .25f * hz), size = Size(W, H))
     }
     val cl = max(S["rain"], S["storm"])
     if (cl > .02f) for (k in 0 until 5) { val cx = (((k * .24f + t * .01f * (1 + k * .2f)) % 1.3f) - .15f) * W; puff(cx - W * .2f, H * (.02f + (k % 3) * .05f), W * .4f, H * .3f, cl * .9f) }
@@ -481,6 +500,7 @@ private fun DrawScope.sceneDraw(G: Geo, S: HS, t: Float, W: Float, H: Float, pla
         for (r in rips) { val ph = (t * 1.3f + r.p) % 1f; val rx = ph * 11; drawOval(rgba(200, 225, 255, .5f * wd), Offset(r.x * W - rx - .1f, r.y * H - rx * .3f - .1f), Size((rx + .1f) * 2, (rx * .3f + .1f) * 2), style = Stroke(1f)) }
     }
     if (S.flash > .03f) {
+        drawRect(rgba(190, 210, 255, S.flash * .4f), size = Size(W, H))
         Weather.bolt?.let { b -> val p = Path(); b.forEachIndexed { i, o -> if (i == 0) p.moveTo(o.x * W, o.y * H) else p.lineTo(o.x * W, o.y * H) }; drawPath(p, rgba(245, 250, 255, S.flash), style = Stroke(2.2f)) }
     }
 }

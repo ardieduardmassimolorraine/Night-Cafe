@@ -1,0 +1,2 @@
+-keep class com.nightcafe.app.** { *; }
+-dontwarn **

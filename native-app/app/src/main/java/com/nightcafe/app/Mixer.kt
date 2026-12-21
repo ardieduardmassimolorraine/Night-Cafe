@@ -35,19 +35,29 @@ abstract class Src(val id: String, var target: Float) {
     protected fun coef(): Float = 1f - exp(-1f / (tau * Mixer.SR))
 }
 
-class LoopSrc(id: String, private val pcm: ShortArray, level: Float) : Src(id, level) {
-    private val len = pcm.size / 2
-    private var pos = if (len > 0) (Math.random() * len).toInt() else 0
+class LoopBuf(@Volatile var pcm: ShortArray) {
+    @Volatile var filled = 0
+    @Volatile var done = false
+}
+
+class LoopSrc(id: String, private val buf: LoopBuf, level: Float, randomStart: Boolean) : Src(id, level) {
+    private var pos = if (randomStart && buf.done && buf.filled > 0) (Math.random() * buf.filled).toInt() else 0
     override fun mix(l: FloatArray, r: FloatArray, n: Int) {
-        if (len == 0) { ended = true; return }
+        val done = buf.done
+        val avail = buf.filled
+        val arr = buf.pcm
+        if (done && avail < Mixer.SR / 2) { failed = true; ended = true; return }
+        if (avail == 0) return
         val a = coef(); var gg = g; val t = target; var p = pos
+        if (p >= avail) p = if (done) 0 else avail
         val k = 1f / 32768f
         for (i in 0 until n) {
+            if (p >= avail) { if (done) p = 0 else break }
             gg += (t - gg) * a
             val j = p shl 1
-            l[i] += pcm[j] * k * gg
-            r[i] += pcm[j + 1] * k * gg
-            p++; if (p >= len) p = 0
+            l[i] += arr[j] * k * gg
+            r[i] += arr[j + 1] * k * gg
+            p++
         }
         g = gg; pos = p
     }
@@ -62,7 +72,7 @@ class StreamSrc(id: String, level: Float, private val ctx: Context, private val 
     @Volatile private var stopFlag = false
     private val th = Thread {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
-        val ok = Decoder.stream(ctx, uri, startSec) { buf, frames ->
+        val ok = Decoder.stream(ctx, uri, startSec, { }) { buf, frames ->
             var off = 0
             while (off < frames && !stopFlag) {
                 val free = (capMask + 1) - (wr - rd).toInt()
@@ -127,17 +137,17 @@ object Mixer {
     private val songIds = ConcurrentHashMap.newKeySet<String>()
 
     // ---- caches ----
-    private val cache = object : LinkedHashMap<String, ShortArray>(16, .75f, true) {}
-    private fun cacheGet(id: String): ShortArray? = synchronized(cache) { cache[id] }
-    private fun cachePut(id: String, a: ShortArray) = synchronized(cache) {
+    private val cache = object : LinkedHashMap<String, LoopBuf>(16, .75f, true) {}
+    private fun cacheGet(id: String): LoopBuf? = synchronized(cache) { cache[id] }
+    private fun cachePut(id: String, a: LoopBuf) = synchronized(cache) {
         cache[id] = a
         var tot = 0L
-        for (v in cache.values) tot += v.size * 2L
+        for (v in cache.values) tot += v.pcm.size * 2L
         val it = cache.entries.iterator()
         while (tot > 140_000_000L && cache.size > 1 && it.hasNext()) {
             val e = it.next()
             if (e.key == id) continue
-            tot -= e.value.size * 2L
+            tot -= e.value.pcm.size * 2L
             it.remove()
         }
     }
@@ -170,23 +180,81 @@ object Mixer {
 
     fun setLevel(id: String, v: Float) { levels[id] = v }
 
+    private val decodePool = Executors.newCachedThreadPool { r -> Thread(r, "nc-loop").also { it.isDaemon = true } }
+    private val pcmDir by lazy { java.io.File(app.cacheDir, "pcm").also { it.mkdirs() } }
+
+    private fun diskGet(id: String): LoopBuf? {
+        try {
+            val f = java.io.File(pcmDir, "$id.pcm")
+            if (!f.exists() || f.length() < SR * 4L) return null
+            val bb = java.nio.ByteBuffer.allocate(f.length().toInt()).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            java.io.FileInputStream(f).channel.use { ch -> while (bb.hasRemaining()) if (ch.read(bb) < 0) break }
+            bb.flip()
+            val sh = ShortArray(bb.remaining() / 2)
+            bb.asShortBuffer().get(sh)
+            f.setLastModified(System.currentTimeMillis())
+            return LoopBuf(sh).also { it.filled = sh.size / 2; it.done = true }
+        } catch (e: Throwable) { return null }
+    }
+    private fun diskPut(id: String, b: LoopBuf) {
+        try {
+            val n = b.filled
+            val bb = java.nio.ByteBuffer.allocate(n * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            bb.asShortBuffer().put(b.pcm, 0, n * 2)
+            val f = java.io.File(pcmDir, "$id.pcm.tmp")
+            java.io.FileOutputStream(f).channel.use { ch -> ch.write(bb) }
+            f.renameTo(java.io.File(pcmDir, "$id.pcm"))
+            val all = pcmDir.listFiles { x -> x.name.endsWith(".pcm") }?.sortedBy { it.lastModified() } ?: return
+            var tot = all.sumOf { it.length() }
+            for (x in all) { if (tot <= 700_000_000L) break; tot -= x.length(); x.delete() }
+        } catch (e: Throwable) { }
+    }
+
     fun startLoop(id: String, uri: String, level: Float, seamless: Boolean, isSong: Boolean = false) {
         val tok = tokens.incrementAndGet()
         wanted[id] = tok
         levels[id] = level
         if (isSong) songIds.add(id)
-        exec.execute {
-            var pcm = cacheGet(id)
-            if (pcm == null) {
-                if (wanted[id] != tok) return@execute
-                pcm = Decoder.loop(app, uri, seamless)
-                if (pcm != null) cachePut(id, pcm)
+        val builtin = !seamless && uri.startsWith("asset:///")
+        fun add(b: LoopBuf, random: Boolean) {
+            post(Runnable { if (wanted[id] == tok) { srcs.add(LoopSrc(id, b, levels[id] ?: level, random)); idleBlocks = 0 } })
+        }
+        decodePool.execute {
+            var cached = cacheGet(id)
+            if (cached == null && builtin) { cached = diskGet(id); if (cached != null) cachePut(id, cached) }
+            if (cached != null) { add(cached, true); return@execute }
+            if (!builtin) {
+                val pcm = Decoder.loop(app, uri, seamless)
+                if (pcm == null) { if (wanted[id] == tok) main.post { onError?.invoke(id) }; return@execute }
+                val b = LoopBuf(pcm).also { it.filled = pcm.size / 2; it.done = true }
+                cachePut(id, b); add(b, true)
+                return@execute
             }
-            if (pcm == null) { if (wanted[id] == tok) main.post { onError?.invoke(id) }; return@execute }
-            val data = pcm
-            post(Runnable {
-                if (wanted[id] == tok) { srcs.add(LoopSrc(id, data, levels[id] ?: level)); idleBlocks = 0 }
-            })
+            val b = LoopBuf(ShortArray(0))
+            var posted = false
+            var complete = true
+            val ok = Decoder.stream(app, uri, 0.0, { us ->
+                val cap = if (us > 0) ((us / 1e6 + 3) * SR).toInt() else SR * 120
+                b.pcm = ShortArray(cap * 2)
+            }) { d, frames ->
+                val cap = b.pcm.size / 2
+                val n = b.filled
+                val m = min(frames, cap - n)
+                System.arraycopy(d, 0, b.pcm, n * 2, m * 2)
+                b.filled = n + m
+                if (!posted && b.filled >= SR / 4) { posted = true; add(b, false) }
+                if (m < frames || wanted[id] != tok) { complete = false; false } else true
+            }
+            b.done = true
+            if (!posted) {
+                if (b.filled >= SR / 2 && wanted[id] == tok) add(b, false)
+                else if (wanted[id] == tok) main.post { onError?.invoke(id) }
+            }
+            if (ok && complete && b.filled >= SR / 2) {
+                b.pcm = b.pcm.copyOf(b.filled * 2)
+                cachePut(id, b)
+                diskPut(id, b)
+            }
         }
     }
 

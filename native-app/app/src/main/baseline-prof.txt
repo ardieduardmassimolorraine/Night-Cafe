@@ -1,0 +1,13 @@
+HSPLandroidx/compose/**;->**(**)**
+HSPLandroidx/activity/**;->**(**)**
+HSPLandroidx/lifecycle/**;->**(**)**
+HSPLandroidx/core/**;->**(**)**
+HSPLkotlin/**;->**(**)**
+HSPLkotlinx/coroutines/**;->**(**)**
+HSPLcom/nightcafe/app/**;->**(**)**
+Landroidx/compose/**;
+Landroidx/activity/**;
+Landroidx/lifecycle/**;
+Lkotlin/**;
+Lkotlinx/coroutines/**;
+Lcom/nightcafe/app/**;

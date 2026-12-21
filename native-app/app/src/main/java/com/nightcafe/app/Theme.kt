@@ -61,6 +61,9 @@ fun hsl(h: Float, s: Float, l: Float, a: Float = 1f): Color {
     return Color(r1 + m, g1 + m, b1 + m, a)
 }
 
+val NoSrc = androidx.compose.foundation.interaction.MutableInteractionSource()
+fun Modifier.tap(onClick: () -> Unit): Modifier = this.clickable(interactionSource = NoSrc, indication = null, onClick = onClick)
+
 private val pathCache = HashMap<String, Path>()
 private fun parsed(d: String): Path = pathCache.getOrPut(d) { PathParser().parsePathString(d).toPath() }
 
@@ -83,10 +86,9 @@ fun NIcon(name: String, size: Dp, color: Color, modifier: Modifier = Modifier, s
 fun Chip(text: String, on: Boolean, icon: String? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Row(
-        Modifier.clip(shape)
-            .background(if (on) CY else CARD)
+        Modifier.background(if (on) CY else CARD, shape)
             .border(1.dp, if (on) CY else LINE, shape)
-            .clickable { onClick() }.padding(horizontal = 13.dp, vertical = 7.dp),
+            .tap { onClick() }.padding(horizontal = 13.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (icon != null) NIcon(icon, 14.dp, if (on) DARK else INK)
@@ -98,8 +100,8 @@ fun Chip(text: String, on: Boolean, icon: String? = null, onClick: () -> Unit) {
 fun Panel(modifier: Modifier = Modifier, off: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Column(
-        modifier.fillMaxWidth().clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF101A40), Color(0xFF0B1230))))
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color(0xFF101A40), Color(0xFF0B1230))), shape)
             .border(1.dp, LINE, shape).padding(16.dp),
         content = content
     )
@@ -118,7 +120,7 @@ fun Note(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun Sw(on: Boolean, onChange: (Boolean) -> Unit) {
     Box(
-        Modifier.size(46.dp, 26.dp).clip(RoundedCornerShape(13.dp)).background(if (on) BL else Color(0xFF26336A)).clickable { onChange(!on) }
+        Modifier.size(46.dp, 26.dp).clip(RoundedCornerShape(13.dp)).background(if (on) BL else Color(0xFF26336A)).tap { onChange(!on) }
     ) {
         val x by androidx.compose.animation.core.animateDpAsState(if (on) 23.dp else 3.dp, label = "sw")
         Box(Modifier.offset(x, 3.dp).size(20.dp).clip(CircleShape).background(if (on) Color.White else Color(0xFF9FB0E0)))
@@ -142,7 +144,7 @@ fun Btn(text: String, main: Boolean = false, danger: Boolean = false, modifier: 
     Box(
         modifier.clip(shape)
             .then(if (main) Modifier.background(Brush.linearGradient(listOf(CY, BL))) else Modifier.background(CARD2).border(1.dp, LINE, shape))
-            .clickable { onClick() }.padding(horizontal = 18.dp, vertical = 12.dp),
+            .tap { onClick() }.padding(horizontal = 18.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) { Text(text, color = if (main) DARK else if (danger) Color(0xFFFF9DB0) else INK, fontWeight = if (main) FontWeight.SemiBold else FontWeight.Medium, fontSize = 14.5.sp) }
 }

@@ -53,7 +53,7 @@ object Decoder {
      * Decodes to stereo interleaved shorts at Mixer.SR and hands chunks to [sink].
      * [sink] returns false to cancel. Returns true if the stream was fully decoded (or cancelled), false on failure.
      */
-    fun stream(ctx: Context, uri: String, startSec: Double, sink: (ShortArray, Int) -> Boolean): Boolean {
+    fun stream(ctx: Context, uri: String, startSec: Double, onStart: (Long) -> Unit, sink: (ShortArray, Int) -> Boolean): Boolean {
         val ex = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -66,6 +66,7 @@ object Decoder {
             }
             if (ti < 0 || fmt == null) return false
             ex.selectTrack(ti)
+            onStart(if (fmt.containsKey(MediaFormat.KEY_DURATION)) fmt.getLong(MediaFormat.KEY_DURATION) else 0L)
             if (startSec > 0.5) ex.seekTo((startSec * 1e6).toLong(), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val mime = fmt.getString(MediaFormat.KEY_MIME)!!
             codec = MediaCodec.createDecoderByType(mime)
@@ -84,7 +85,7 @@ object Decoder {
             var idle = 0
             while (!outEos) {
                 if (!inEos) {
-                    val ii = codec.dequeueInputBuffer(4000)
+                    val ii = codec.dequeueInputBuffer(2000)
                     if (ii >= 0) {
                         val buf = codec.getInputBuffer(ii)!!
                         val sz = ex.readSampleData(buf, 0)
@@ -92,7 +93,7 @@ object Decoder {
                         else { codec.queueInputBuffer(ii, 0, sz, ex.sampleTime, 0); ex.advance() }
                     }
                 }
-                val oi = codec.dequeueOutputBuffer(info, 4000)
+                val oi = codec.dequeueOutputBuffer(info, 2000)
                 if (oi >= 0) {
                     idle = 0
                     if (info.size > 0) {
@@ -165,7 +166,7 @@ object Decoder {
         var buf = ShortArray(Mixer.SR * 2 * 80)
         var n = 0
         val maxFrames = Mixer.SR * 240
-        val ok = stream(ctx, uri, 0.0) { d, frames ->
+        val ok = stream(ctx, uri, 0.0, { }) { d, frames ->
             if ((n + frames) * 2 > buf.size) buf = buf.copyOf(min(maxFrames * 2, (buf.size * 3) / 2 + frames * 2))
             val m = min(frames, buf.size / 2 - n)
             System.arraycopy(d, 0, buf, n * 2, m * 2)

@@ -48,6 +48,7 @@ object UI {
     val presetsList = androidx.compose.foundation.lazy.LazyListState()
     val studioList = androidx.compose.foundation.lazy.LazyListState()
     val timerList = androidx.compose.foundation.lazy.LazyListState()
+    fun scrolling() = soundsList.isScrollInProgress || layersList.isScrollInProgress || presetsList.isScrollInProgress || studioList.isScrollInProgress || timerList.isScrollInProgress
 }
 
 @Composable
@@ -89,7 +90,7 @@ fun NavBar(tab: Int, set: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xF5090E24), Color(0xFF060A1C)))).drawBehind { drawLine(LINE, Offset(0f, 0f), Offset(size.width, 0f), 1f) }.navigationBarsPadding()) {
         for ((l, ic, i) in items) {
             val on = tab == i
-            Column(Modifier.weight(1f).clickable { set(i) }.padding(top = 8.dp, bottom = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f).tap { set(i) }.padding(top = 8.dp, bottom = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Box {
                     NIcon(ic, 21.dp, if (on) CY else MUTE)
                     if (i == 1 && Engine.active.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).offset(12.dp, (-5).dp).defaultMinSize(16.dp, 16.dp).clip(RoundedCornerShape(8.dp)).background(CY).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) { Text(Engine.active.size.toString(), color = DARK, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
@@ -109,18 +110,18 @@ fun MiniBar(goLayers: () -> Unit, flash: (String) -> Unit) {
         Modifier.padding(horizontal = 8.dp).fillMaxWidth().clip(shape).background(Brush.verticalGradient(listOf(Color(0xF5182660), Color(0xF50E163A)))).border(1.dp, Color(0x38829FFF), shape).padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(Brush.linearGradient(listOf(CY, BL))).clickable { Engine.togglePlay() }, contentAlignment = Alignment.Center) { NIcon(if (Engine.playing) "pause" else "playi", 22.dp, DARK, stroke = 1.6f) }
-        Column(Modifier.weight(1f).clickable { goLayers() }) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(Brush.linearGradient(listOf(CY, BL))).tap { Engine.togglePlay() }, contentAlignment = Alignment.Center) { NIcon(if (Engine.playing) "pause" else "playi", 22.dp, DARK, stroke = 1.6f) }
+        Column(Modifier.weight(1f).tap { goLayers() }) {
             Text(if (Engine.curPreset.isNotEmpty()) Engine.curPreset else if (n == 0) "Nothing playing" else if (n == 1) names[0] else "$n sounds", color = INK, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (n == 0) "Pick a sound or a preset" else names.take(3).joinToString(" · "), color = MUTE, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
         }
-        if (Engine.songId != null) Box(Modifier.size(36.dp).clip(CircleShape).border(1.dp, LINE, CircleShape).clickable { Engine.skip(1) }, contentAlignment = Alignment.Center) { NIcon("next", 18.dp, MUTE) }
+        if (Engine.songId != null) Box(Modifier.size(36.dp).clip(CircleShape).border(1.dp, LINE, CircleShape).tap { Engine.skip(1) }, contentAlignment = Alignment.Center) { NIcon("next", 18.dp, MUTE) }
         val fs = RoundedCornerShape(17.dp)
-        Box(Modifier.height(34.dp).clip(fs).background(if (Engine.fxOn) Color(0x1A62E0FF) else Color.Transparent).border(1.dp, if (Engine.fxOn) CY else LINE, fs).clickable { Engine.fxOn = !Engine.fxOn; Engine.applyFxAll(); Engine.savePrefs(); flash(if (Engine.fxOn) "Effects on" else "Effects off: sounds as recorded") }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.height(34.dp).clip(fs).background(if (Engine.fxOn) Color(0x1A62E0FF) else Color.Transparent).border(1.dp, if (Engine.fxOn) CY else LINE, fs).tap { Engine.fxOn = !Engine.fxOn; Engine.applyFxAll(); Engine.savePrefs(); flash(if (Engine.fxOn) "Effects on" else "Effects off: sounds as recorded") }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
             Text(if (Engine.fxOn) "FX" else "FX off", color = if (Engine.fxOn) CY else MUTE, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .5.sp)
         }
-        Box(Modifier.size(36.dp).clip(CircleShape).border(1.dp, LINE, CircleShape).clickable { Engine.surprise() }, contentAlignment = Alignment.Center) { NIcon("dice", 18.dp, MUTE) }
-        Box(Modifier.size(36.dp).clip(CircleShape).border(1.dp, LINE, CircleShape).clickable { Engine.clearAll() }, contentAlignment = Alignment.Center) { NIcon("x", 18.dp, MUTE) }
+        Box(Modifier.size(36.dp).clip(CircleShape).border(1.dp, LINE, CircleShape).tap { Engine.surprise() }, contentAlignment = Alignment.Center) { NIcon("dice", 18.dp, MUTE) }
+        Box(Modifier.size(36.dp).clip(CircleShape).border(1.dp, LINE, CircleShape).tap { Engine.clearAll() }, contentAlignment = Alignment.Center) { NIcon("x", 18.dp, MUTE) }
     }
 }
 
