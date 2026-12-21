@@ -428,7 +428,7 @@ object Mixer {
 
         // reverb
         val want = spOn && f.space != "none"
-        val wetT = if (want) f.mix * 1.1f * (1f + dist / 160f) else 0f
+        val wetT = if (want) f.mix * 1.1f * 1.3f * (1f + dist / 160f) else 0f
         val dryT = 1f - (if (want) .5f * f.mix else 0f) - dist * .002f
         val dryPrev = dryCur; val wetPrev = wetCur
         dryCur += (dryT - dryCur) * c08
