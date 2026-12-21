@@ -30,6 +30,40 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Shadow
 
+object UI {
+    var section by mutableStateOf("All")
+    var sub by mutableStateOf("All")
+    var q by mutableStateOf("")
+    var editing by mutableStateOf(false)
+    var pcat by mutableStateOf("All")
+    var tStop by mutableStateOf(0)
+    var tStart by mutableStateOf(0)
+    var tFadeOut by mutableStateOf(60)
+    var tFadeIn by mutableStateOf(0)
+    var tStartAt by mutableStateOf(-1)
+    var tStopAt by mutableStateOf(-1)
+    var tab by mutableStateOf(0)
+    val soundsList = androidx.compose.foundation.lazy.LazyListState()
+    val layersList = androidx.compose.foundation.lazy.LazyListState()
+    val presetsList = androidx.compose.foundation.lazy.LazyListState()
+    val studioList = androidx.compose.foundation.lazy.LazyListState()
+    val timerList = androidx.compose.foundation.lazy.LazyListState()
+}
+
+@Composable
+fun StatusText(modifier: Modifier = Modifier) {
+    val now = remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Engine.timerStop, Engine.timerStart) { while (true) { now.value = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
+    val n = Engine.active.size
+    fun fm(ms: Long): String { val s = Math.max(0L, Math.round(ms / 1000.0)); val h = s / 3600; return (if (h > 0) "$h:" else "") + ((s / 60) % 60).toString().padStart(2, '0') + ":" + (s % 60).toString().padStart(2, '0') }
+    val status = when {
+        !Engine.playing -> if (n > 0) n.toString() + (if (n > 1) " sounds" else " sound") + " ready" else "Choose a sound or a preset"
+        Engine.timerStart > now.value -> "Starts in " + fm(Engine.timerStart - now.value)
+        else -> n.toString() + (if (n > 1) " sounds" else " sound") + (if (Engine.timerStop > 0) " · stops in " + fm(Engine.timerStop - now.value) else " playing")
+    }
+    Text(status, color = Color(0xFFA9B8E6), fontSize = 12.sp, modifier = modifier)
+}
+
 @Composable
 fun NeonTitle(modifier: Modifier = Modifier) {
     val glow = listOf(Color(0xFFBFF0FF) to 4f, Color(0xFF62E0FF) to 11f, Color(0xFF3F8CFF) to 26f, Color(0xFF2F5BFF) to 52f)
@@ -119,22 +153,14 @@ fun AddDialog(initSec: String, initSub: String, dismiss: () -> Unit, pick: (Stri
 
 @Composable
 fun AppRoot(onAdd: (String, String) -> Unit, onPerms: () -> Unit) {
-    var tab by remember { mutableStateOf(0) }
+    var tab by UI::tab
     var toast by remember { mutableStateOf("") }
     var addFor by remember { mutableStateOf<Pair<String, String>?>(null) }
-    val flash: (String) -> Unit = { toast = it }
+    val flash: (String) -> Unit = remember { { toast = it } }
+    val reqAdd: (String, String) -> Unit = remember { { s, sb -> addFor = Pair(s, sb) } }
+    val goLayers: () -> Unit = remember { { UI.tab = 1 } }
     LaunchedEffect(Engine.message) { if (Engine.message.isNotEmpty()) { toast = Engine.message; Engine.message = "" } }
     LaunchedEffect(toast) { if (toast.isNotEmpty()) { kotlinx.coroutines.delay(2500); toast = "" } }
-    val n = Engine.active.size
-    val now = remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now.value = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
-    fun fm(ms: Long): String { val s = Math.max(0L, Math.round(ms / 1000.0)); val h = s / 3600; return (if (h > 0) "$h:" else "") + ((s / 60) % 60).toString().padStart(2, '0') + ":" + (s % 60).toString().padStart(2, '0') }
-    val status = when {
-        !Engine.playing -> if (n > 0) n.toString() + (if (n > 1) " sounds" else " sound") + " ready" else "Choose a sound or a preset"
-        Engine.timerStart > now.value -> "Starts in " + fm(Engine.timerStart - now.value)
-        else -> n.toString() + (if (n > 1) " sounds" else " sound") + (if (Engine.timerStop > 0) " · stops in " + fm(Engine.timerStop - now.value) else " playing")
-    }
-    var editing by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(BG)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().height(150.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding())) {
@@ -142,22 +168,23 @@ fun AppRoot(onAdd: (String, String) -> Unit, onPerms: () -> Unit) {
                 Box(Modifier.fillMaxWidth().height(40.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, BG))))
                 Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     NeonTitle()
-                    Text(status, color = Color(0xFFA9B8E6), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                    StatusText(Modifier.padding(top = 4.dp))
                 }
             }
             Box(Modifier.weight(1f)) {
                 when (tab) {
-                    0 -> SoundsScreen({ s, sb -> addFor = Pair(s, sb) }, flash)
+                    0 -> SoundsScreen(reqAdd, flash)
                     1 -> LayersScreen(flash)
                     2 -> PresetsScreen(flash, false)
                     3 -> StudioScreen(onPerms)
                     else -> TimerScreen(flash)
                 }
-                Column(Modifier.align(Alignment.BottomCenter)) { MiniBar({ tab = 1 }, flash); Spacer(Modifier.height(8.dp)) }
+                Column(Modifier.align(Alignment.BottomCenter)) { MiniBar(goLayers, flash); Spacer(Modifier.height(8.dp)) }
                 if (toast.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp).clip(RoundedCornerShape(30.dp)).background(Color(0xFF14204F)).border(1.dp, LINE, RoundedCornerShape(30.dp)).padding(16.dp, 10.dp)) { Text(toast, color = INK, fontSize = 13.sp, textAlign = TextAlign.Center) }
             }
-            NavBar(tab) { tab = it }
+            NavBar(tab) { UI.tab = it }
         }
+        WeatherOverlay()
     }
     addFor?.let { (s, sb) -> AddDialog(s, sb, { addFor = null }) { sec, sub -> addFor = null; onAdd(sec, sub) } }
 }

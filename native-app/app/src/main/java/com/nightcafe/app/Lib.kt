@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import org.json.JSONArray
 import org.json.JSONObject
 
+@androidx.compose.runtime.Immutable
 class Item(val id: String, val name: String, val section: String, val sub: String, val icon: String, val music: Boolean, val dur: Int, val custom: Boolean)
 
 object Lib {
@@ -63,12 +64,12 @@ object Lib {
     fun iconOf(sec: String): String = Catalog.sections.firstOrNull { it.name == sec }?.icon ?: "note"
 
     fun sectionList(): List<String> {
-        val base = (Catalog.sections.map { it.name } + cSec).filter { it !in hidS }.distinct()
+        val base = (Catalog.sections.map { it.name } + "My Sounds" + cSec).filter { it !in hidS }.distinct()
         if (secOrd.isEmpty()) return base
         val first = secOrd.filter { it in base }
         return first + base.filter { it !in first }
     }
-    fun allSections(): List<String> = (Catalog.sections.map { it.name } + cSec).distinct()
+    fun allSections(): List<String> = (Catalog.sections.map { it.name } + "My Sounds" + cSec).distinct()
 
     fun allItems(): List<Item> {
         val out = ArrayList<Item>()
@@ -94,7 +95,7 @@ object Lib {
         val t = l[i]; l[i] = l[j]; l[j] = t
         ord[key] = l; save()
     }
-    fun subList(): List<String> = (Catalog.subs + Engine.customs.filter { it.song }.map { it.sub }).filter { it.isNotEmpty() }.distinct()
+    fun subList(): List<String> = (Catalog.subs + "My Songs" + Engine.customs.filter { it.song }.map { it.sub }).filter { it.isNotEmpty() }.distinct()
 
     fun presets(): List<Preset> = (Catalog.presets.filter { it.name !in hidP }) 
     fun mixOf(name: String): Preset? = (Catalog.presets + mixes).firstOrNull { it.name == name }

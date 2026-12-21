@@ -22,10 +22,10 @@ jobs:
           cp -r www/sounds/. native-app/app/src/main/assets/sounds/
           cp -r www/music/. native-app/app/src/main/assets/music/
           cd native-app
-          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee ../build.log
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee ../build.log
       - name: Publish APK
         run: |
-          cp native-app/app/build/outputs/apk/debug/app-debug.apk NightCafe-Native.apk
+          cp native-app/app/build/outputs/apk/release/app-release.apk NightCafe-Native.apk
           gh release create "native-${{ github.run_number }}" NightCafe-Native.apk --title "Night Café Native ${{ github.run_number }}" --notes "NightCafe-Native.apk"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

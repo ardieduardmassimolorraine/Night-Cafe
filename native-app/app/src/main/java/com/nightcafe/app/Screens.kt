@@ -96,15 +96,15 @@ fun GroupHead(name: String, icon: String, sub: String, hue: Float, buttons: List
 // ================= Sounds =================
 @Composable
 fun SoundsScreen(onAdd: (String, String) -> Unit, flash: (String) -> Unit) {
-    var section by remember { mutableStateOf("All") }
-    var sub by remember { mutableStateOf("All") }
-    var q by remember { mutableStateOf("") }
-    var editing by remember { mutableStateOf(false) }
+    var section by UI::section
+    var sub by UI::sub
+    var q by UI::q
+    var editing by UI::editing
     var moving by remember { mutableStateOf<Item?>(null) }
     var confirm by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
-    val state = rememberLazyListState()
-    val secs = Lib.sectionList()
-    val all = Lib.allItems()
+    val state = UI.soundsList
+    val secs by remember { derivedStateOf { Lib.sectionList() } }
+    val all by remember { derivedStateOf { Lib.allItems() } }
     val ql = q.trim().lowercase()
 
     Column(Modifier.fillMaxSize()) {
@@ -137,7 +137,7 @@ fun SoundsScreen(onAdd: (String, String) -> Unit, flash: (String) -> Unit) {
             } else {
                 val showSecs = if (section == "All") secs else listOf(section)
                 for (name in showSecs) {
-                    val mine = Lib.cSec.contains(name)
+                    val mine = Lib.cSec.contains(name) || name == "My Sounds"
                     val itemsAll = all.filter { it.section == name }
                     if (itemsAll.isEmpty() && !mine) continue
                     val hue = Lib.hueOf(name); val ic = Lib.iconOf(name)
@@ -152,6 +152,10 @@ fun SoundsScreen(onAdd: (String, String) -> Unit, flash: (String) -> Unit) {
                         } else {
                             for (sn in Lib.subList().filter { sub == "All" || it == sub }) {
                                 val its = itemsAll.filter { it.sub == sn }
+                                if (its.isEmpty() && sn == "My Songs") {
+                                    item(key = "mh-$sn") { GroupHead(sn, "note", "0 songs", hue, emptyList()) }
+                                    item(key = "ma-$sn") { Row(Modifier.fillMaxWidth().padding(bottom = 16.dp)) { AddTile("Add songs", "plus", Modifier.weight(1f).padding(end = 4.dp)) { onAdd("Music", "My Songs") }; Spacer(Modifier.weight(1f)) } }
+                                }
                                 if (its.isEmpty()) continue
                                 val o = Lib.ordered("M|$sn", its)
                                 item(key = "mh-$sn") { GroupHead(sn, "note", its.size.toString() + " songs", hue, listOf("Play all" to { Engine.playGroup(o.map { it.id }, false) }, "Shuffle" to { Engine.playGroup(o.map { it.id }, true) })) }
@@ -167,7 +171,7 @@ fun SoundsScreen(onAdd: (String, String) -> Unit, flash: (String) -> Unit) {
                         if (itemsAll.size > 2) btns.add("Random mix" to { randomMix(name); flash("Mix from $name") })
                         if (editing) {
                             val L = Lib.sectionList()
-                            if (mine) btns.add("Delete section" to { confirm = Triple<String, String, () -> Unit>("Delete section \"$name\" and its sounds?", "Delete", { deleteSection(name); section = "All" }) })
+                            if (name == "My Sounds") { } else if (mine) btns.add("Delete section" to { confirm = Triple<String, String, () -> Unit>("Delete section \"$name\" and its sounds?", "Delete", { deleteSection(name); section = "All" }) })
                             else btns.add("Hide section" to { confirm = Triple<String, String, () -> Unit>("Hide the section \"$name\"?", "Hide", { Lib.hidS.add(name); Lib.save(); section = "All" }) })
                             btns.add("↑" to { moveSec(name, -1) }); btns.add("↓" to { moveSec(name, 1) })
                         }
@@ -262,7 +266,7 @@ fun NowList(flash: (String) -> Unit) {
 @Composable
 fun LayersScreen(flash: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 150.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = UI.layersList, contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 150.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Panel {
                 H3("Your layers"); NowList(flash)
@@ -316,7 +320,7 @@ fun PresetCard(p: Preset, modifier: Modifier = Modifier, hue: Float, icon: Strin
 
 @Composable
 fun PresetsScreen(flash: (String) -> Unit, editing: Boolean) {
-    var cat by remember { mutableStateOf("All") }
+    var cat by UI::pcat
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val base = Lib.presets()
     val names = listOf("All") + Catalog.pcats.map { it.first }.filter { n -> base.any { it.cat == n } } + (if (Lib.mixes.isNotEmpty()) listOf("My Mixes") else emptyList())
@@ -324,7 +328,7 @@ fun PresetsScreen(flash: (String) -> Unit, editing: Boolean) {
     val shown = list.filter { cat == "All" || it.cat == cat }
     Column(Modifier.fillMaxSize()) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(12.dp, 8.dp, 12.dp, 8.dp)) { items(names) { n -> Chip(n, cat == n) { cat = n } } }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp, 2.dp, 12.dp, 150.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        LazyColumn(Modifier.weight(1f), state = UI.presetsList, contentPadding = PaddingValues(12.dp, 2.dp, 12.dp, 150.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             if (shown.isEmpty()) item { Text("Nothing here yet.", color = MUTE, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(36.dp)) }
             items(shown.chunked(2)) { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -355,7 +359,7 @@ private val COMPN = mapOf("off" to "No processing. Loud and quiet moments stay e
 @Composable
 fun StudioScreen(onPerms: () -> Unit) {
     var restoreTick by remember { mutableStateOf(0) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 150.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = UI.studioList, contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 150.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Panel {
                 SwRow("Effects", "Space, equalizer and compressor. Turn off to hear sounds as recorded.", Engine.fxOn) { Engine.fxOn = it; Engine.applyFxAll(); Engine.savePrefs() }
@@ -461,12 +465,12 @@ private fun fmt(ms: Long): String { val s = Math.max(0L, Math.round(ms / 1000.0)
 
 @Composable
 fun TimerScreen(flash: (String) -> Unit) {
-    var stopMin by remember { mutableStateOf(0) }
-    var startIn by remember { mutableStateOf(0) }
-    var fadeOut by remember { mutableStateOf(60) }
-    var fadeIn by remember { mutableStateOf(0) }
-    var startAt by remember { mutableStateOf(-1) }
-    var stopAt by remember { mutableStateOf(-1) }
+    var stopMin by UI::tStop
+    var startIn by UI::tStart
+    var fadeOut by UI::tFadeOut
+    var fadeIn by UI::tFadeIn
+    var startAt by UI::tStartAt
+    var stopAt by UI::tStopAt
     var dlg by remember { mutableStateOf("") }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -485,7 +489,7 @@ fun TimerScreen(flash: (String) -> Unit) {
     val left = target - now
     val has = Engine.timerPending()
     val prog = if (has && target > from) (1f - left.toFloat() / (target - from)).coerceIn(0f, 1f) else 0f
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 150.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = UI.timerList, contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 150.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Panel {
                 Box(Modifier.size(196.dp).align(Alignment.CenterHorizontally).padding(0.dp), contentAlignment = Alignment.Center) {
