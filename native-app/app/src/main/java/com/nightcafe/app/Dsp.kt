@@ -248,12 +248,70 @@ class Upc(private val B: Int, private val parts: List<Part>, private val fft: FF
     }
 }
 
+/** Partitioned convolution whose work is spread over several audio blocks: push (fwd FFT), accumulate in slices, finish (inverse FFT). */
+class SlicedUpc(private val B: Int, private val parts: List<Part>, private val fft: FFT) {
+    private val N = 2 * B
+    private val H = B + 1
+    private val P = parts.size
+    private val fdlRe = Array(P) { FloatArray(H) }
+    private val fdlIm = Array(P) { FloatArray(H) }
+    private val inBuf = FloatArray(N)
+    private val re = FloatArray(N)
+    private val im = FloatArray(N)
+    private val accRe = FloatArray(H)
+    private val accIm = FloatArray(H)
+    private var pos = 0
+    private var top = 0
+
+    fun push(x: FloatArray) {
+        if (P == 0) return
+        System.arraycopy(inBuf, B, inBuf, 0, B)
+        System.arraycopy(x, 0, inBuf, B, B)
+        System.arraycopy(inBuf, 0, re, 0, N)
+        java.util.Arrays.fill(im, 0f)
+        fft.transform(re, im, false)
+        System.arraycopy(re, 0, fdlRe[pos], 0, H)
+        System.arraycopy(im, 0, fdlIm[pos], 0, H)
+        top = pos
+        pos = (pos + 1) % P
+        java.util.Arrays.fill(accRe, 0f); java.util.Arrays.fill(accIm, 0f)
+    }
+
+    fun parts() = P
+
+    /** Accumulate partitions [from, to) for the most recently pushed block. */
+    fun accum(from: Int, to: Int) {
+        var p = from
+        var idx = top - from; if (idx < 0) idx += P
+        while (p < to && p < P) {
+            val pr = parts[p].re; val pi = parts[p].im
+            val fr = fdlRe[idx]; val fi = fdlIm[idx]
+            for (k in 0 until H) {
+                val a = fr[k]; val b = fi[k]; val c = pr[k]; val d = pi[k]
+                accRe[k] += a * c - b * d
+                accIm[k] += a * d + b * c
+            }
+            idx = if (idx == 0) P - 1 else idx - 1
+            p++
+        }
+    }
+
+    fun finish(out: FloatArray) {
+        if (P == 0) { java.util.Arrays.fill(out, 0, B, 0f); return }
+        System.arraycopy(accRe, 0, re, 0, H); System.arraycopy(accIm, 0, im, 0, H)
+        for (k in 1 until B) { re[N - k] = accRe[k]; im[N - k] = -accIm[k] }
+        fft.transform(re, im, true)
+        System.arraycopy(re, B, out, 0, B)
+    }
+}
+
 class ChanSpec(val head: List<Part>, val tail: List<Part>)
 class Ir(val ch: Array<ChanSpec>)
 
 object Reverb {
     const val B1 = 512
     const val B2 = 4096
+    const val HEADLEN = 8192
     val fft1 = FFT(2 * B1)
     val fft2 = FFT(2 * B2)
 
@@ -307,6 +365,11 @@ object Reverb {
                 if (j < n) d[j] += (.9 * exp(-e * 1.3)).toFloat()
             }
         }
+        return fromArrays(ch, n, sr)
+    }
+
+    /** Normalises like Chrome's ConvolverNode and splits into head/tail partitions. */
+    fun fromArrays(ch: Array<FloatArray>, n: Int, sr: Int): Ir {
         // WebAudio ConvolverNode normalisation (default normalize = true)
         var sum = 0.0
         for (c in 0 until 2) for (v in ch[c]) sum += v.toDouble() * v
@@ -314,27 +377,34 @@ object Reverb {
         if (power.isNaN() || power.isInfinite() || power < 0.000125) power = 0.000125
         val scale = (1.0 / power * 0.00125 * (44100.0 / sr)).toFloat()
         for (c in 0 until 2) for (i in 0 until n) ch[c][i] *= scale
-        val head = Array(2) { c -> parts(ch[c].copyOfRange(0, min(B2, n)), 0, B1, fft1) }
+        val head = Array(2) { c -> parts(ch[c].copyOfRange(0, min(HEADLEN, n)), 0, B1, fft1) }
         val tail = Array(2) { c ->
-            if (n > B2) parts(ch[c].copyOfRange(B2, n), 0, B2, fft2) else emptyList()
+            if (n > HEADLEN) parts(ch[c].copyOfRange(HEADLEN, n), 0, B2, fft2) else emptyList()
         }
         return Ir(Array(2) { ChanSpec(head[it], tail[it]) })
     }
 }
 
-/** Zero-ish latency stereo convolver: 512-sample head partitions + 4096-sample tail partitions. */
+/**
+ * Stereo convolver: 512-sample head partitions for the first 8192 samples, then a 4096-sample tail whose FFT work
+ * is spread over the following blocks so no single audio block ever carries the whole cost.
+ */
 class StereoConv(ir: Ir) {
     private val B1 = Reverb.B1
     private val B2 = Reverb.B2
     private val hL = Upc(B1, ir.ch[0].head, Reverb.fft1)
     private val hR = Upc(B1, ir.ch[1].head, Reverb.fft1)
-    private val tL = Upc(B2, ir.ch[0].tail, Reverb.fft2)
-    private val tR = Upc(B2, ir.ch[1].tail, Reverb.fft2)
+    private val tL = SlicedUpc(B2, ir.ch[0].tail, Reverb.fft2)
+    private val tR = SlicedUpc(B2, ir.ch[1].tail, Reverb.fft2)
     private val tinL = FloatArray(B2); private val tinR = FloatArray(B2)
     private val toutL = FloatArray(B2); private val toutR = FloatArray(B2)
+    private val nextL = FloatArray(B2); private val nextR = FloatArray(B2)
     private var fill = 0
-    private var have = false
-    private val tmpL = FloatArray(B1); private val tmpR = FloatArray(B1)
+    private var blk = 0          // block index within the current chunk (0..7)
+    private var pending = false  // a pushed chunk is being accumulated
+    private var ready = false    // nextL/nextR hold a finished chunk
+    private var have = false     // toutL/toutR are valid for this chunk
+    private val per = (tL.parts() + 5) / 6
 
     /** inL/inR/outL/outR hold exactly B1 samples. outL/outR are overwritten. */
     fun process(inL: FloatArray, inR: FloatArray, outL: FloatArray, outR: FloatArray) {
@@ -345,12 +415,22 @@ class StereoConv(ir: Ir) {
         }
         System.arraycopy(inL, 0, tinL, fill, B1)
         System.arraycopy(inR, 0, tinR, fill, B1)
+        // slice schedule for the chunk pushed at the end of the previous chunk: blocks 0..5 accumulate, 6 inverse FFT
+        if (pending) {
+            if (blk < 6) { tL.accum(blk * per, (blk + 1) * per); tR.accum(blk * per, (blk + 1) * per) }
+            else if (blk == 6) { tL.finish(nextL); tR.finish(nextR); pending = false; ready = true }
+        }
         fill += B1
+        blk++
         if (fill >= B2) {
-            tL.process(tinL, 0, toutL, 0)
-            tR.process(tinR, 0, toutR, 0)
-            fill = 0
-            have = true
+            // chunk boundary: deliver the finished tail chunk (it is the one two chunks old), then push the new input
+            if (ready) {
+                System.arraycopy(nextL, 0, toutL, 0, B2); System.arraycopy(nextR, 0, toutR, 0, B2)
+                have = true; ready = false
+            } else have = false
+            tL.push(tinL); tR.push(tinR)
+            pending = true
+            fill = 0; blk = 0
         }
     }
 }

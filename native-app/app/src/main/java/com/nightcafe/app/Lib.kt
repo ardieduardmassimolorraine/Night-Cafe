@@ -76,10 +76,18 @@ object Lib {
         for (d in Catalog.defs) out.add(Item(d.id, d.name, d.section, "", d.icon.ifEmpty { "note" }, false, 0, false))
         for (s in Catalog.songs) out.add(Item(s.id, s.name, "Music", s.sub, "note", true, s.dur, false))
         for (c in Engine.customs) out.add(Item(c.id, c.name, if (c.song) "Music" else c.section, if (c.song) c.sub else "", "note", c.song, c.dur, true))
-        return out.filter { it.id !in hid }.map { i ->
+        val res = ArrayList<Item>()
+        for (i in out) {
+            if (i.id in hid) continue
             val m = mv[i.id]
-            if (m != null && m.isNotEmpty()) Item(i.id, i.name, m[0], if (m.size > 1) m[1] else i.sub, i.icon, i.music, i.dur, i.custom) else i
+            if (m != null && m.isNotEmpty()) res.add(Item(i.id, i.name, m[0], if (m.size > 1) m[1] else i.sub, i.icon, i.music, i.dur, i.custom))
+            else {
+                res.add(i)
+                // uploaded songs are listed in Music > My Songs and also in My Sounds
+                if (i.custom && i.music) res.add(Item(i.id, i.name, "My Sounds", "", "note", true, i.dur, true))
+            }
         }
+        return res
     }
 
     fun ordered(key: String, items: List<Item>): List<Item> {

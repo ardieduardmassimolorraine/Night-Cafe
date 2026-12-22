@@ -86,6 +86,7 @@ class PlayService : Service() {
             if (intent?.action == ACT_CMD) {
                 val cmd = intent.getStringExtra("cmd") ?: ""
                 when {
+                    cmd == "timer" -> Engine.timerPoke()
                     cmd == "toggle" -> Engine.togglePlay()
                     cmd == "next" -> Engine.skip(1)
                     cmd == "prev" -> Engine.skip(-1)
@@ -96,7 +97,7 @@ class PlayService : Service() {
                 }
             }
         } catch (e: Throwable) { }
-        if (Engine.active.isEmpty() && !Engine.playing) {
+        if (Engine.active.isEmpty() && !Engine.playing && !Engine.timerPending()) {
             stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
             return START_NOT_STICKY
         }

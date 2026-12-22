@@ -9,7 +9,7 @@ android {
         applicationId = "com.nightcafe.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 41
+        versionCode = 42
         versionName = "4.0"
     }
     signingConfigs {

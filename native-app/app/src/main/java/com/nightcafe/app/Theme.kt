@@ -1,7 +1,7 @@
 package com.nightcafe.app
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -192,7 +192,7 @@ fun Fader(i: Int) {
                     }
                 }
                 .pointerInput(i) {
-                    detectDragGestures { c, _ ->
+                    detectVerticalDragGestures { c, _ ->
                         c.consume()
                         val x = 12f - (c.position.y / size.height) * 24f
                         Engine.eq[i] = (Math.round(x.coerceIn(-12f, 12f) * 2f) / 2f).toInt(); Engine.curFx = ""; Engine.applyFxAll(); Engine.savePrefs()

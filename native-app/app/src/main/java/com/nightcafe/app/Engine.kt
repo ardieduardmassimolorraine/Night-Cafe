@@ -6,6 +6,8 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -133,7 +135,7 @@ object Engine {
             } catch (e: Throwable) { }
             val song = dur > 100
             val c = Custom("u" + System.currentTimeMillis() + (Math.random() * 1000).toInt(), name, if (song) "Music" else section, if (song) subIn.ifEmpty { "My Songs" } else "", uri.toString(), song, dur)
-            h.post { customs.add(c); saveCustoms(); message = "Added: $name" }
+            h.post { customs.add(c); saveCustoms(); message = if (song) "\"$name\" added to My Sounds and Music › My Songs" else "\"$name\" added to $section" }
         }.start()
     }
     fun removeCustom(id: String) {
@@ -280,10 +282,11 @@ object Engine {
         if (st > 0) playAll(false) else if (!playing) playAll(true)
         fadeMul = if (fadeInS > 0 && st == 0L) 0.02f else 1f
         updateWake()
+        scheduleAlarm()
         message = "Timer set"
         changed()
     }
-    fun cancelTimer() { timerStop = 0; timerStart = 0; timerMade = 0; fadeMul = 1f; updateWake(); refreshVolumes(); changed() }
+    fun cancelTimer() { timerStop = 0; timerStart = 0; timerMade = 0; fadeMul = 1f; updateWake(); scheduleAlarm(); refreshVolumes(); changed() }
     private var startedAt = 0L
     private fun updateWake() {
         try {
@@ -294,23 +297,47 @@ object Engine {
             } else if (wake?.isHeld == true) wake?.release()
         } catch (e: Throwable) { }
     }
+    private fun doTick() {
+        try {
+            val now = System.currentTimeMillis()
+            if (timerStart > 0 && now >= timerStart) { timerStart = 0; startedAt = now; fadeMul = if (fadeIn > 0) 0.02f else 1f; playAll(true) }
+            if (timerStart == 0L && startedAt == 0L && timerMade > 0) startedAt = timerMade
+            var m = 1f
+            if (timerStart == 0L && timerMade > 0 && fadeIn > 0 && playing) { val el = (now - startedAt) / 1000f; if (el < fadeIn) m = (el / fadeIn).coerceIn(0.02f, 1f) }
+            if (timerStop > 0 && timerStart == 0L) {
+                val rem = (timerStop - now) / 1000f
+                if (rem <= 0) { timerStop = 0; timerMade = 0; fadeMul = 1f; refreshVolumes(); playAll(false); updateWake(); startedAt = 0L; scheduleAlarm(); return }
+                else if (rem <= fade && fade > 0 && playing) m = minOf(m, rem / fade)
+            }
+            if (m != fadeMul) { fadeMul = m; refreshVolumes() }
+        } catch (e: Throwable) { }
+    }
     private val tick = object : Runnable {
-        override fun run() {
-            try {
-                val now = System.currentTimeMillis()
-                if (timerStart > 0 && now >= timerStart) { timerStart = 0; startedAt = now; fadeMul = if (fadeIn > 0) 0.02f else 1f; playAll(true) }
-                if (timerStart == 0L && startedAt == 0L && timerMade > 0) startedAt = timerMade
-                var m = 1f
-                if (timerStart == 0L && timerMade > 0 && fadeIn > 0 && playing) { val el = (now - startedAt) / 1000f; if (el < fadeIn) m = (el / fadeIn).coerceIn(0.02f, 1f) }
-                if (timerStop > 0 && timerStart == 0L) {
-                    val rem = (timerStop - now) / 1000f
-                    if (rem <= 0) { timerStop = 0; timerMade = 0; fadeMul = 1f; refreshVolumes(); playAll(false); updateWake(); startedAt = 0L; h.postDelayed(this, 1000); return }
-                    else if (rem <= fade && fade > 0 && playing) m = minOf(m, rem / fade)
-                }
-                if (m != fadeMul) { fadeMul = m; refreshVolumes() }
-            } catch (e: Throwable) { }
-            h.postDelayed(this, 1000)
-        }
+        override fun run() { doTick(); h.postDelayed(this, 1000) }
+    }
+    /** Called by the alarm clock (works with the screen off and in Doze). */
+    fun timerPoke() { doTick(); scheduleAlarm() }
+    private fun alarmPi(): PendingIntent {
+        val i = Intent(app, PlayService::class.java).setAction(PlayService.ACT_CMD).putExtra("cmd", "timer")
+        return PendingIntent.getForegroundService(app, 77, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+    fun scheduleAlarm() {
+        try {
+            val am = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val pi = alarmPi()
+            am.cancel(pi)
+            val now = System.currentTimeMillis()
+            var at = 0L
+            if (timerStart > now) at = timerStart
+            else if (timerStop > 0) {
+                val fadeAt = timerStop - fade * 1000L
+                at = if (fade > 0 && fadeAt > now + 1500) fadeAt else timerStop
+            }
+            if (fadeIn > 0 && timerStart == 0L && timerMade > 0 && at == 0L) return
+            if (at <= now) return
+            val show = PendingIntent.getActivity(app, 78, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), pi)
+        } catch (e: Throwable) { }
     }
     fun timerPending() = timerStop > 0 || timerStart > 0
     fun playGroup(ids: List<String>, shuffle: Boolean) {

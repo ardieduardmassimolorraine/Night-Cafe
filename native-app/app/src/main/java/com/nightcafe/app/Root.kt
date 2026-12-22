@@ -14,7 +14,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -48,6 +48,9 @@ object UI {
     val presetsList = androidx.compose.foundation.lazy.LazyListState()
     val studioList = androidx.compose.foundation.lazy.LazyListState()
     val timerList = androidx.compose.foundation.lazy.LazyListState()
+    val chipsRow = androidx.compose.foundation.lazy.LazyListState()
+    val subRow = androidx.compose.foundation.lazy.LazyListState()
+    var lastKey = ""
     fun scrolling() = soundsList.isScrollInProgress || layersList.isScrollInProgress || presetsList.isScrollInProgress || studioList.isScrollInProgress || timerList.isScrollInProgress
 }
 
@@ -69,19 +72,25 @@ fun StatusText(modifier: Modifier = Modifier) {
 fun NeonTitle(modifier: Modifier = Modifier) {
     val glow = listOf(Color(0xFFBFF0FF) to 4f, Color(0xFF62E0FF) to 11f, Color(0xFF3F8CFF) to 26f, Color(0xFF2F5BFF) to 52f)
     val tr = rememberInfiniteTransitionAlpha()
-    Box(modifier) {
-        for ((c, b) in glow) Text("Night Café", fontFamily = Sacramento, fontSize = 58.sp, color = c.copy(alpha = .85f), style = TextStyle(shadow = Shadow(c, Offset.Zero, b * 1.6f)), modifier = Modifier.alpha(tr))
-        Text("Night Café", fontFamily = Sacramento, fontSize = 58.sp, color = Color(0xFFF2FCFF), modifier = Modifier.alpha(tr))
+    // rasterised once into an offscreen layer; only the layer alpha animates (no recomposition, no re-blur)
+    Box(modifier.androidx_layer(tr)) {
+        for ((c, b) in glow) Text("Night Café", fontFamily = Sacramento, fontSize = 58.sp, color = c.copy(alpha = .85f), style = TextStyle(shadow = Shadow(c, Offset.Zero, b * 1.6f)))
+        Text("Night Café", fontFamily = Sacramento, fontSize = 58.sp, color = Color(0xFFF2FCFF))
     }
 }
 
+private fun Modifier.androidx_layer(a: State<Float>): Modifier = this.graphicsLayer {
+    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+    alpha = a.value
+}
+
 @Composable
-fun rememberInfiniteTransitionAlpha(): Float {
+fun rememberInfiniteTransitionAlpha(): State<Float> {
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "neon")
-    val a by t.animateFloat(1f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.keyframes {
+    val t2 = t.animateFloat(1f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.keyframes {
         durationMillis = 5000; 1f at 0; 1f at 2300; .82f at 2400; 1f at 2500; .9f at 2600; 1f at 5000
     }), label = "a")
-    return a
+    return t2
 }
 
 @Composable

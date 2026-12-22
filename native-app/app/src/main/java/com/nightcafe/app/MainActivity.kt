@@ -43,16 +43,23 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        val p = getSharedPreferences("nc", MODE_PRIVATE)
-        if (!p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); requestAll() }
+        // ask on every launch while something is missing (storage, notifications, background / battery)
+        if (missingPerms().isNotEmpty()) requestAll() else askBattery()
         WidgetUtil.refresh(this)
     }
 
-    private fun requestAll() {
+    private fun wanted(): List<String> {
         val l = ArrayList<String>()
         if (Build.VERSION.SDK_INT >= 33) { l.add(Manifest.permission.POST_NOTIFICATIONS); l.add(Manifest.permission.READ_MEDIA_AUDIO) }
         else l.add(Manifest.permission.READ_EXTERNAL_STORAGE)
-        permLauncher.launch(l.toTypedArray())
+        return l
+    }
+
+    private fun missingPerms() = wanted().filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+
+    private fun requestAll() {
+        val m = missingPerms()
+        if (m.isEmpty()) askBattery() else permLauncher.launch(m.toTypedArray())
     }
 
     private fun askBattery() {

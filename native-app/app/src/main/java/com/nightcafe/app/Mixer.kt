@@ -315,7 +315,7 @@ object Mixer {
 
     private fun makeTrack(): AudioTrack {
         val min = AudioTrack.getMinBufferSize(SR, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT)
-        val bytes = maxOf(min * 2, 8192 * 8)
+        val bytes = maxOf(min * 2, 16384 * 8)
         val t = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(SR).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
@@ -428,7 +428,7 @@ object Mixer {
 
         // reverb
         val want = spOn && f.space != "none"
-        val wetT = if (want) f.mix * 1.1f * 1.3f * (1f + dist / 160f) else 0f
+        val wetT = if (want) f.mix * 1.1f * (1f + dist / 160f) else 0f
         val dryT = 1f - (if (want) .5f * f.mix else 0f) - dist * .002f
         val dryPrev = dryCur; val wetPrev = wetCur
         dryCur += (dryT - dryCur) * c08

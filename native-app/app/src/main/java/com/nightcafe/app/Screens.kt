@@ -106,6 +106,11 @@ fun SoundsScreen(onAdd: (String, String) -> Unit, flash: (String) -> Unit) {
     val secs by remember { derivedStateOf { Lib.sectionList() } }
     val all by remember { derivedStateOf { Lib.allItems() } }
     val ql = q.trim().lowercase()
+    // new section / sub-section chosen -> start at the top; coming back from another tab keeps the position
+    LaunchedEffect(section, sub) {
+        val k = "$section|$sub"
+        if (UI.lastKey != k) { UI.lastKey = k; state.scrollToItem(0) }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.background(BG).padding(horizontal = 12.dp).padding(top = 8.dp)) {
@@ -114,24 +119,24 @@ fun SoundsScreen(onAdd: (String, String) -> Unit, flash: (String) -> Unit) {
                 Row(Modifier.weight(1f).clip(shape).background(Color(0xFF0A1030)).border(1.dp, LINE, shape).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     NIcon("search", 16.dp, MUTE)
                     Box(Modifier.weight(1f)) {
-                        if (q.isEmpty()) Text("Search " + all.size + " sounds", color = MUTE, fontSize = 14.5.sp)
+                        if (q.isEmpty()) Text("Search " + all.distinctBy { it.id }.size + " sounds", color = MUTE, fontSize = 14.5.sp)
                         BasicTextField(q, { q = it }, singleLine = true, textStyle = TextStyle(color = INK, fontSize = 14.5.sp), cursorBrush = SolidColor(CY), modifier = Modifier.fillMaxWidth())
                     }
                 }
                 Box(Modifier.size(42.dp).clip(CircleShape).background(if (editing) CY else Color.Transparent).border(1.dp, Color(0x8062E0FF), CircleShape).tap { editing = !editing; flash(if (editing) "Edit mode: × remove, ⇄ move, ‹ › reorder, ↑ ↓ sections" else "Done") }, contentAlignment = Alignment.Center) { NIcon("sliders", 20.dp, if (editing) DARK else CY) }
                 Box(Modifier.size(42.dp).clip(CircleShape).border(1.dp, Color(0x8062E0FF), CircleShape).tap { onAdd(section, sub) }, contentAlignment = Alignment.Center) { NIcon("plus", 20.dp, CY) }
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+            LazyRow(state = UI.chipsRow, horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 item { Chip("All", section == "All") { section = "All"; sub = "All" } }
                 items(secs) { n -> Chip(n, section == n, Lib.iconOf(n)) { section = n; sub = "All" } }
             }
-            if (section == "Music" && ql.isEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+            if (section == "Music" && ql.isEmpty()) LazyRow(state = UI.subRow, horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 items(listOf("All") + Lib.subList()) { n -> Chip(n, sub == n) { sub = n } }
             }
         }
         LazyColumn(Modifier.weight(1f), state = state, contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 150.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             if (ql.isNotEmpty()) {
-                val r = all.filter { it.name.lowercase().contains(ql) || it.section.lowercase().contains(ql) || it.sub.lowercase().contains(ql) }
+                val r = all.filter { it.name.lowercase().contains(ql) || it.section.lowercase().contains(ql) || it.sub.lowercase().contains(ql) }.distinctBy { it.id }
                 if (r.isEmpty()) item { Text("No sounds match.", color = MUTE, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(36.dp)) }
                 items(r.chunked(2)) { row -> TileRow(row, editing, "Q", r, { moving = it }, { x -> confirm = Triple<String, String, () -> Unit>("Remove \"" + x.name + "\" from the list?", "Remove", { removeItem(x) }) }) }
             } else {
@@ -474,7 +479,7 @@ fun TimerScreen(flash: (String) -> Unit) {
     var dlg by remember { mutableStateOf("") }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
+    LaunchedEffect(Engine.timerPending()) { now = System.currentTimeMillis(); if (Engine.timerPending()) while (true) { kotlinx.coroutines.delay(1000); now = System.currentTimeMillis() } }
     val stops = listOf(15, 30, 45, 60, 90, 120, 240, 480)
     val starts = listOf(0, 3, 5, 15, 30, 60)
     fun lab(m: Int) = if (m >= 60) (if (m % 60 == 0) "${m / 60} h" else String.format("%.1f h", m / 60f)) else "$m min"
@@ -545,6 +550,12 @@ fun TimerScreen(flash: (String) -> Unit) {
             }
         }
         item { Panel { H3("Playing now"); NowList(flash) } }
+        item {
+            Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.width(40.dp).height(1.dp).background(LINE))
+                Text("Atlas Company", color = MUTE, fontSize = 13.sp, letterSpacing = 3.sp, modifier = Modifier.padding(top = 12.dp))
+            }
+        }
     }
     if (dlg.isNotEmpty()) {
         var txt by remember { mutableStateOf("") }
