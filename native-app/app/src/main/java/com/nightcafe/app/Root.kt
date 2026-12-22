@@ -51,7 +51,7 @@ object UI {
     val chipsRow = androidx.compose.foundation.lazy.LazyListState()
     val subRow = androidx.compose.foundation.lazy.LazyListState()
     var lastKey = ""
-    fun scrolling() = soundsList.isScrollInProgress || layersList.isScrollInProgress || presetsList.isScrollInProgress || studioList.isScrollInProgress || timerList.isScrollInProgress
+    fun scrolling() = soundsList.isScrollInProgress || layersList.isScrollInProgress || presetsList.isScrollInProgress || studioList.isScrollInProgress || timerList.isScrollInProgress || chipsRow.isScrollInProgress || subRow.isScrollInProgress
 }
 
 @Composable

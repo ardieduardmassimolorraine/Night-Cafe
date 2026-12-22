@@ -9,8 +9,8 @@ android {
         applicationId = "com.nightcafe.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 42
-        versionName = "4.0"
+        versionCode = 43
+        versionName = "10"
     }
     signingConfigs {
         getByName("debug") {
@@ -45,4 +45,5 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
 }

@@ -13,6 +13,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -90,6 +96,9 @@ fun tagsNow(): Map<String, Float> {
 object Weather {
     val hs = HS()
     var t by mutableStateOf(0f)
+    var rt by mutableFloatStateOf(0f)
+    private val c0 = System.nanoTime()
+    fun nowS() = ((System.nanoTime() - c0) / 1e6).toFloat() / 1000f
     var bolts: List<List<Offset>> = emptyList()
     private val rnd = java.util.Random()
     fun step(tg: Map<String, Float>, dt: Float, now: Float) {
@@ -277,18 +286,25 @@ fun WeatherOverlay() {
     val tags by remember { derivedStateOf { tagsNow() } }
     LaunchedEffect(anim) {
         if (!anim) { Weather.t = 0f; return@LaunchedEffect }
-        val t0 = withFrameNanos { it }
-        var last = t0
-        var lastDraw = t0
+        var last = Weather.nowS()
+        var lastDraw = 0L
         while (true) {
             withFrameNanos { n ->
-                if (n - lastDraw >= (if (UI.scrolling()) 100_000_000L else 41_000_000L)) {
-                    val dt = (n - last) / 1e9f
-                    last = n; lastDraw = n
-                    Weather.step(tags, dt, (n - t0) / 1e9f)
+                // nothing heavy is drawn while a list or chip row is being dragged
+                if (!UI.scrolling() && n - lastDraw >= 45_000_000L) {
+                    val now = Weather.nowS()
+                    val dt = (now - last).coerceIn(0f, .25f)
+                    last = now; lastDraw = n
+                    Weather.step(tags, dt, now)
                 }
             }
         }
+    }
+    val fastOn = (tags["rain"] ?: 0f) > 0f || (tags["storm"] ?: 0f) > 0f
+    LaunchedEffect(anim, fastOn) {
+        if (!anim) return@LaunchedEffect
+        if (fastOn) while (true) withFrameNanos { Weather.rt = Weather.nowS() }
+        else { val end = Weather.nowS() + 2.5f; while (Weather.nowS() < end) withFrameNanos { Weather.rt = Weather.nowS() } }
     }
     if (!anim) return
     val d = LocalDensity.current.density
@@ -297,9 +313,6 @@ fun WeatherOverlay() {
         val S = Weather.hs
         val W = size.width; val H = size.height
         val rain = S["rain"]
-        if (rain > .02f) {
-            drawRain(rain, t, d, W, H)
-        }
         val sn = S["snow"]
         if (sn > .02f) for (i in 0 until 90) {
             val f = snowSeed[i % snowSeed.size]
@@ -316,58 +329,70 @@ fun WeatherOverlay() {
             val fl = .85f + .15f * sin(t * 2f)
             drawRect(Brush.radialGradient(listOf(rgba(255, 140, 50, .38f * fire * fl), rgba(255, 90, 40, .12f * fire * fl), Color.Transparent), Offset(W / 2, H * 1.04f), H * .5f), Offset(0f, H * .58f), Size(W, H * .42f))
         }
-        val e = (t - S.boltAt) / .7f
-        if (e in 0f..1f) {
-            val al = when {
-                e < .08f -> e / .08f * .5f
-                e < .18f -> .5f + (e - .08f) / .10f * (.08f - .5f)
-                e < .30f -> .08f + (e - .18f) / .12f * (.4f - .08f)
-                else -> .4f * (1f - (e - .30f) / .70f)
-            }
-            drawRect(rgba(198, 216, 255, al), size = Size(W, H))
-            val ba = (if (e < .12f) 1f else if (e < .2f) .35f else if (e < .34f) .95f else (1f - (e - .34f) / .66f)).coerceIn(0f, 1f)
-            for ((bi, seg) in Weather.bolts.withIndex()) {
-                val p = Path(); seg.forEachIndexed { i, o -> if (i == 0) p.moveTo(o.x * W, o.y * H) else p.lineTo(o.x * W, o.y * H) }
-                val w0 = if (bi == 0) 1f else .55f
-                drawPath(p, rgba(120, 160, 255, .16f * ba), style = Stroke(26f * d * w0, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-                drawPath(p, rgba(170, 200, 255, .35f * ba), style = Stroke(11f * d * w0, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-                drawPath(p, rgba(250, 252, 255, ba), style = Stroke(3.2f * d * w0, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+    RainLayer()
+    BoltLayer()
+}
+
+private fun tileBitmap(seg: FloatArray, tw: Float, th: Float, d: Float, c: Color, sw: Float): ImageBitmap {
+    val bmp = ImageBitmap(maxOf(1, (tw * d).toInt()), maxOf(1, (th * d).toInt()))
+    val cv = androidx.compose.ui.graphics.Canvas(bmp)
+    val paint = Paint().apply { color = c; style = PaintingStyle.Stroke; strokeWidth = sw * d; strokeCap = StrokeCap.Round; isAntiAlias = true }
+    var k = 0
+    while (k < seg.size) { cv.drawLine(Offset(seg[k] * d, seg[k + 1] * d), Offset((seg[k] + seg[k + 2]) * d, (seg[k + 1] + seg[k + 3]) * d), paint); k += 4 }
+    return bmp
+}
+
+/** Same tiled rain as the web version (two SVG tile layers falling at different speeds), drawn by the GPU every frame. */
+@Composable
+private fun RainLayer() {
+    val d = LocalDensity.current.density
+    val t1 = remember(d) { tileBitmap(RAIN1, 180f, 240f, d, rgba(169, 208, 255, .75f), 1.3f) }
+    val t2 = remember(d) { tileBitmap(RAIN2, 260f, 300f, d, rgba(144, 189, 245, .5f), 1f) }
+    val b1 = remember(t1) { ShaderBrush(ImageShader(t1, TileMode.Repeated, TileMode.Repeated)) }
+    val b2 = remember(t2) { ShaderBrush(ImageShader(t2, TileMode.Repeated, TileMode.Repeated)) }
+    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+        val r = Weather.hs["rain"]
+        val t = Weather.rt
+        if (r <= .02f) return@Canvas
+        val W = size.width; val H = size.height
+        fun layer(b: ShaderBrush, img: ImageBitmap, cycle: Float, dx: Float, dy: Float, a: Float) {
+            val ph = cycle - Math.floor(cycle.toDouble()).toFloat()
+            val bw = img.width.toFloat(); val bh = img.height.toFloat()
+            translate(dx * d * ph, bh * ph) {
+                drawRect(b, Offset(-bw, -bh), Size(W + bw * 2, H + bh * 2), alpha = a)
             }
         }
+        layer(b1, t1, t / .75f, -30f, 240f, .5f * r)
+        layer(b2, t2, t / 1.1f, -20f, 300f, .35f * r)
     }
 }
 
-private class Drop(val x: Float, val y: Float, val len: Float, val sp: Float, val a: Float)
-private val rainFar = List(70) { Drop(rr.nextFloat(), rr.nextFloat(), 10f + rr.nextFloat() * 8f, .55f + rr.nextFloat() * .2f, .5f + rr.nextFloat() * .4f) }
-private val rainMid = List(46) { Drop(rr.nextFloat(), rr.nextFloat(), 20f + rr.nextFloat() * 14f, .95f + rr.nextFloat() * .3f, .6f + rr.nextFloat() * .4f) }
-private val rainNear = List(22) { Drop(rr.nextFloat(), rr.nextFloat(), 38f + rr.nextFloat() * 26f, 1.5f + rr.nextFloat() * .5f, .7f + rr.nextFloat() * .3f) }
-
-private fun DrawScope.drawRain(rain: Float, t: Float, d: Float, W: Float, H: Float) {
-    // soft cool haze that thickens toward the ground
-    drawRect(Brush.verticalGradient(listOf(Color.Transparent, rgba(120, 170, 235, .10f * rain)), H * .45f, H), Offset(0f, H * .45f), Size(W, H * .55f))
-    val slant = .2f
-    fun layer(ds: List<Drop>, speed: Float, sw: Float, col: Color, head: Color) {
-        val body = Path(); val tip = Path()
-        for (p in ds) {
-            val len = p.len * d
-            val y = (((p.y + t * speed * p.sp) % 1f) * (H + len * 2f)) - len
-            val x = (((p.x - t * speed * p.sp * slant * .35f) % 1f) + 1f) % 1f * (W + 40f * d) - 20f * d
-            body.moveTo(x + len * slant, y - len); body.lineTo(x, y)
-            tip.moveTo(x + len * slant * .3f, y - len * .3f); tip.lineTo(x, y)
+/** Full-screen flash (web keyframes) plus a thin jagged bolt that runs from the top of the screen. */
+@Composable
+private fun BoltLayer() {
+    val d = LocalDensity.current.density
+    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+        val S = Weather.hs
+        val t = Weather.rt
+        val e = (t - S.boltAt) / .7f
+        if (e !in 0f..1f) return@Canvas
+        val W = size.width; val H = size.height
+        val al = when {
+            e < .08f -> e / .08f * .5f
+            e < .18f -> .5f + (e - .08f) / .10f * (.08f - .5f)
+            e < .30f -> .08f + (e - .18f) / .12f * (.4f - .08f)
+            else -> .4f * (1f - (e - .30f) / .70f)
         }
-        drawPath(body, col, style = Stroke(sw * d, cap = StrokeCap.Round))
-        drawPath(tip, head, style = Stroke(sw * d * 1.15f, cap = StrokeCap.Round))
-    }
-    layer(rainFar, 1.1f, .9f, rgba(150, 190, 245, .16f * rain), rgba(190, 220, 255, .22f * rain))
-    layer(rainMid, 1.5f, 1.2f, rgba(165, 205, 255, .26f * rain), rgba(215, 235, 255, .38f * rain))
-    layer(rainNear, 2.1f, 1.7f, rgba(180, 215, 255, .34f * rain), rgba(235, 246, 255, .55f * rain))
-    // splashes along the lower edge
-    for (i in 0 until 16) {
-        val ph = (t * 1.7f + i * .137f) % 1f
-        val sx = ((i * .0613f + (i % 5) * .19f) % 1f) * W
-        val sy = H * (.93f + (i % 4) * .015f)
-        val r = ph * 9f * d
-        drawOval(rgba(210, 232, 255, (1f - ph) * .35f * rain), Offset(sx - r, sy - r * .3f), Size(r * 2, r * .6f), style = Stroke(1f * d))
+        drawRect(rgba(198, 216, 255, al * 1.15f), size = Size(W, H))
+        val ba = (if (e < .12f) 1f else if (e < .2f) .3f else if (e < .34f) .9f else (1f - (e - .34f) / .3f)).coerceIn(0f, 1f)
+        if (ba <= 0f) return@Canvas
+        for ((bi, seg) in Weather.bolts.withIndex()) {
+            val p = Path(); seg.forEachIndexed { i, o -> if (i == 0) p.moveTo(o.x * W, o.y * H) else p.lineTo(o.x * W, o.y * H) }
+            val w0 = if (bi == 0) 1f else .6f
+            drawPath(p, rgba(190, 215, 255, .22f * ba), style = Stroke(7f * d * w0, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            drawPath(p, rgba(248, 252, 255, ba), style = Stroke(2.4f * d * w0, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
     }
 }
 

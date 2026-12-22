@@ -3,6 +3,7 @@ package com.nightcafe.app
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -126,11 +127,11 @@ fun SoundsScreen(onAdd: (String, String) -> Unit, flash: (String) -> Unit) {
                 Box(Modifier.size(42.dp).clip(CircleShape).background(if (editing) CY else Color.Transparent).border(1.dp, Color(0x8062E0FF), CircleShape).tap { editing = !editing; flash(if (editing) "Edit mode: × remove, ⇄ move, ‹ › reorder, ↑ ↓ sections" else "Done") }, contentAlignment = Alignment.Center) { NIcon("sliders", 20.dp, if (editing) DARK else CY) }
                 Box(Modifier.size(42.dp).clip(CircleShape).border(1.dp, Color(0x8062E0FF), CircleShape).tap { onAdd(section, sub) }, contentAlignment = Alignment.Center) { NIcon("plus", 20.dp, CY) }
             }
-            LazyRow(state = UI.chipsRow, horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+            LazyRow(state = UI.chipsRow, horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.systemGestureExclusion().padding(bottom = 8.dp)) {
                 item { Chip("All", section == "All") { section = "All"; sub = "All" } }
                 items(secs) { n -> Chip(n, section == n, Lib.iconOf(n)) { section = n; sub = "All" } }
             }
-            if (section == "Music" && ql.isEmpty()) LazyRow(state = UI.subRow, horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+            if (section == "Music" && ql.isEmpty()) LazyRow(state = UI.subRow, horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.systemGestureExclusion().padding(bottom = 8.dp)) {
                 items(listOf("All") + Lib.subList()) { n -> Chip(n, sub == n) { sub = n } }
             }
         }
@@ -554,6 +555,8 @@ fun TimerScreen(flash: (String) -> Unit) {
             Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.width(40.dp).height(1.dp).background(LINE))
                 Text("Atlas Company", color = MUTE, fontSize = 13.sp, letterSpacing = 3.sp, modifier = Modifier.padding(top = 12.dp))
+                val ver = remember { try { "v" + ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Throwable) { "" } }
+                Text(ver, color = CY, fontSize = 12.sp, letterSpacing = 2.sp, modifier = Modifier.padding(top = 6.dp))
             }
         }
     }
