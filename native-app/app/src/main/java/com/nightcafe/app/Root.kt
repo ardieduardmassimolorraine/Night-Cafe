@@ -176,7 +176,6 @@ fun AppRoot(onAdd: (String, String) -> Unit, onPerms: () -> Unit) {
     Box(Modifier.fillMaxSize().background(BG).pointerInput(Unit) {
         awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); UI.touching = e.changes.any { it.pressed } } }
     }) {
-        WeatherBack()
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().height(150.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding())) {
                 Hero(Modifier.fillMaxSize())
@@ -199,6 +198,7 @@ fun AppRoot(onAdd: (String, String) -> Unit, onPerms: () -> Unit) {
             }
             NavBar(tab) { UI.tab = it }
         }
+        WeatherBack()
         WeatherFront()
     }
     addFor?.let { (s, sb) -> AddDialog(s, sb, { addFor = null }) { sec, sub -> addFor = null; onAdd(sec, sub) } }

@@ -9,8 +9,8 @@ android {
         applicationId = "com.nightcafe.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 45
-        versionName = "12"
+        versionCode = 46
+        versionName = "13"
     }
     signingConfigs {
         getByName("debug") {
