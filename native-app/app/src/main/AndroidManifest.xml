@@ -39,9 +39,21 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_presets_info" />
         </receiver>
-        <receiver android:name=".MiniWidget" android:exported="true" android:label="Night Café · Café">
+        <receiver android:name=".MiniWidget" android:exported="true" android:label="Night Café · Escena">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_mini_info" />
+        </receiver>
+        <receiver android:name=".CupSmallWidget" android:exported="true" android:label="Night Café · Taza">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cupsmall_info" />
+        </receiver>
+        <receiver android:name=".CupBigWidget" android:exported="true" android:label="Night Café · Taza grande">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cupbig_info" />
+        </receiver>
+        <receiver android:name=".CupPlayerWidget" android:exported="true" android:label="Night Café · Taza reproductor">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cupplayer_info" />
         </receiver>
     </application>
 </manifest>

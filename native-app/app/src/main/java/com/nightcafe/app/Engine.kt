@@ -44,7 +44,9 @@ object Engine {
     var sway by mutableStateOf(0)
     var comp by mutableStateOf("soft")
     var presetFx by mutableStateOf(true)
-    var anim by mutableStateOf(true)
+    var animLevel by mutableStateOf(2)
+    val anim: Boolean get() = animLevel > 0
+    val animHigh: Boolean get() = animLevel >= 2
     var curFx by mutableStateOf("")
     var songId by mutableStateOf<String?>(null)
     var endMode by mutableStateOf("next")
@@ -92,7 +94,7 @@ object Engine {
     private fun loadPrefs() {
         val p = app.getSharedPreferences("nc", Context.MODE_PRIVATE)
         master = p.getInt("master", 80); fxOn = p.getBoolean("fxOn", true); space = p.getString("space", "room") ?: "room"
-        mix = p.getInt("mix", 12); spaceOn = p.getBoolean("spaceOn", true); eqOn = p.getBoolean("eqOn", true); compOn = p.getBoolean("compOn", true); dist = p.getInt("dist", 0); sway = p.getInt("sway", 0); comp = p.getString("comp", "soft") ?: "soft"; presetFx = p.getBoolean("presetFx", true); anim = p.getBoolean("anim", true); endMode = p.getString("endMode", "next") ?: "next"; randStart = p.getBoolean("randStart", true)
+        mix = p.getInt("mix", 12); spaceOn = p.getBoolean("spaceOn", true); eqOn = p.getBoolean("eqOn", true); compOn = p.getBoolean("compOn", true); dist = p.getInt("dist", 0); sway = p.getInt("sway", 0); comp = p.getString("comp", "soft") ?: "soft"; presetFx = p.getBoolean("presetFx", true); animLevel = if (p.contains("animLevel")) p.getInt("animLevel", 2) else if (p.getBoolean("anim", true)) 2 else 0; endMode = p.getString("endMode", "next") ?: "next"; randStart = p.getBoolean("randStart", true)
         val e = (p.getString("eq", "") ?: "").split(",")
         if (e.size == 10) for (i in 0 until 10) eq[i] = e[i].toIntOrNull() ?: 0
     }
@@ -100,7 +102,7 @@ object Engine {
     fun savePrefs() { applyFxAll(); h.removeCallbacks(saveRun); h.postDelayed(saveRun, 500) }
     private fun writePrefs() {
         app.getSharedPreferences("nc", Context.MODE_PRIVATE).edit().putInt("master", master).putBoolean("fxOn", fxOn).putString("space", space)
-            .putInt("mix", mix).putBoolean("spaceOn", spaceOn).putBoolean("eqOn", eqOn).putBoolean("compOn", compOn).putInt("dist", dist).putInt("sway", sway).putString("comp", comp).putBoolean("presetFx", presetFx).putBoolean("anim", anim).putString("endMode", endMode).putBoolean("randStart", randStart).putString("eq", eq.joinToString(",")).apply()
+            .putInt("mix", mix).putBoolean("spaceOn", spaceOn).putBoolean("eqOn", eqOn).putBoolean("compOn", compOn).putInt("dist", dist).putInt("sway", sway).putString("comp", comp).putBoolean("presetFx", presetFx).putInt("animLevel", animLevel).putString("endMode", endMode).putBoolean("randStart", randStart).putString("eq", eq.joinToString(",")).apply()
     }
     private fun loadCustoms() {
         try {

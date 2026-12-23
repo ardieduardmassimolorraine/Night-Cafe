@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="w_player_desc">Night Café scene with play, previous and next. Plays beautiful ready-made mixes.</string>
+    <string name="w_player_desc">Night Café scene with play, previous and next.</string>
     <string name="w_mini_desc">The Night Café scene with a single play button.</string>
     <string name="w_mix_desc">Your favorite mixes one tap away, plus shuffle and stop.</string>
+    <string name="w_cup_s_desc">A glowing blue cup. Tap play and the steam rises.</string>
+    <string name="w_cup_big_desc">A big glowing blue cup with rising steam.</string>
+    <string name="w_cup_player_desc">Animated cup with the mix name, previous, play and next.</string>
 </resources>

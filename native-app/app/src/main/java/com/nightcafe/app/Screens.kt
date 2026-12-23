@@ -449,7 +449,13 @@ fun StudioScreen(onPerms: () -> Unit) {
                     }
                     Btn("Allow") { onPerms() }
                 }
-                SwRow("Animations", "Weather and the night scene. Turn off to save battery.", Engine.anim) { Engine.anim = it; Engine.savePrefs() }
+                Text("Animations", color = INK, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 7.dp))
+                Text(when (Engine.animLevel) { 0 -> "Everything is still. Best battery."; 1 -> "Low: only the night scene at the top. Smoothest."; else -> "High: also rain, snow, fire glow and lightning over the whole screen." }, color = MUTE, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+                    Chip("Off", Engine.animLevel == 0) { Engine.animLevel = 0; Engine.savePrefs() }
+                    Chip("Low", Engine.animLevel == 1) { Engine.animLevel = 1; Engine.savePrefs() }
+                    Chip("High", Engine.animLevel == 2) { Engine.animLevel = 2; Engine.savePrefs() }
+                }
                 val n = Lib.hid.size + Lib.hidP.size + Lib.hidS.size
                 Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f)) {

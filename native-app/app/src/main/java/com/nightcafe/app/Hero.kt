@@ -312,14 +312,14 @@ fun WeatherBack() {
     }
     val fastOn = (tags["rain"] ?: 0f) > 0f || (tags["storm"] ?: 0f) > 0f
     val fastNow by rememberUpdatedState(fastOn)
-    LaunchedEffect(anim, wake) {
-        if (!anim) return@LaunchedEffect
+    LaunchedEffect(anim, wake, Engine.animHigh) {
+        if (!anim || !Engine.animHigh) return@LaunchedEffect
         while (true) {
             if (fastNow || Weather.active) withFrameNanos { Weather.rt = Weather.nowS() }
             else { Weather.rt = Weather.nowS(); kotlinx.coroutines.delay(150) }
         }
     }
-    if (!anim) return
+    if (!anim || !Engine.animHigh) return
     val d = LocalDensity.current.density
     val flake = remember { flakeBitmap() }
     Canvas(Modifier.fillMaxSize().graphicsLayer()) {
@@ -354,7 +354,7 @@ fun WeatherBack() {
 /** Lightning flash and bolt above everything. Never blocks touches. */
 @Composable
 fun WeatherFront() {
-    if (!Engine.anim) return
+    if (!Engine.animHigh) return
     BoltLayer()
 }
 

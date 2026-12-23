@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root"
+  android:layout_width="match_parent" android:layout_height="match_parent">
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_cafe_sq" android:scaleType="centerCrop"/>
+  <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:padding="2dp">
+  <ImageView android:id="@+id/w_idle" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_idle"/>
+  <ViewFlipper android:id="@+id/w_steam" android:layout_width="match_parent" android:layout_height="match_parent" android:autoStart="true" android:flipInterval="110" android:visibility="gone">
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_00"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_01"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_02"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_03"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_04"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_05"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_06"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_07"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_08"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_09"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_10"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_11"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_12"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_13"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_14"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/cup_15"/>
+  </ViewFlipper>
+  </FrameLayout>
+  <ImageView android:id="@+id/w_play" android:layout_width="54dp" android:layout_height="54dp" android:layout_gravity="center" android:layout_marginTop="34dp" android:padding="14dp" android:src="@drawable/ic_w_play" android:background="@drawable/btn_play"/>
+</FrameLayout>
