@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="w_player_desc">Night Café scene with play, previous and next. Plays beautiful ready-made mixes.</string>
+    <string name="w_mini_desc">The Night Café scene with a single play button.</string>
+    <string name="w_mix_desc">Your favorite mixes one tap away, plus shuffle and stop.</string>
+</resources>

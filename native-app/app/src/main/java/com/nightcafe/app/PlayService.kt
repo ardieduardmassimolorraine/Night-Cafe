@@ -90,6 +90,9 @@ class PlayService : Service() {
                     cmd == "toggle" -> Engine.togglePlay()
                     cmd == "next" -> Engine.skip(1)
                     cmd == "prev" -> Engine.skip(-1)
+                    cmd == "wtoggle" -> Engine.widgetPlay()
+                    cmd == "wnext" -> Engine.widgetStep(1)
+                    cmd == "wprev" -> Engine.widgetStep(-1)
                     cmd == "stop" -> Engine.clearAll()
                     cmd == "surprise" -> Engine.surprise()
                     cmd.startsWith("preset:") -> Lib.mixOf(cmd.substring(7))?.let { Engine.usePreset(it) }

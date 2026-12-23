@@ -31,7 +31,7 @@
             android:name=".PlayService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
-        <receiver android:name=".PlayerWidget" android:exported="true" android:label="Night Café · Reproductor">
+        <receiver android:name=".PlayerWidget" android:exported="true" android:label="Night Café">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_player_info" />
         </receiver>
@@ -39,13 +39,9 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_presets_info" />
         </receiver>
-        <receiver android:name=".MiniWidget" android:exported="true" android:label="Night Café · Mini">
+        <receiver android:name=".MiniWidget" android:exported="true" android:label="Night Café · Café">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_mini_info" />
-        </receiver>
-        <receiver android:name=".SleepWidget" android:exported="true" android:label="Night Café · Dormir">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sleep_info" />
         </receiver>
     </application>
 </manifest>

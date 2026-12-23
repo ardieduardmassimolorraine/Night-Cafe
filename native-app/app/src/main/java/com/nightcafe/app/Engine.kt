@@ -364,7 +364,7 @@ object Engine {
     private fun doChanged() {
         try {
             val t = title()
-            app.getSharedPreferences("nc", Context.MODE_PRIVATE).edit().putString("title", t).putBoolean("playing", playing).putString("favs", JSONArray(favs()).toString()).apply()
+            app.getSharedPreferences("nc", Context.MODE_PRIVATE).edit().putString("title", t).putString("wname", widgetName()).putBoolean("playing", playing).putString("favs", JSONArray(favs()).toString()).apply()
             WidgetUtil.refresh(app)
             PlayService.sync(app)
         } catch (e: Throwable) { }
@@ -386,4 +386,24 @@ object Engine {
         return out.take(4)
     }
     fun usePreset(p: Preset) { noteRecent(p.name); applyPreset(p) }
+
+    val WIDGET_MIXES = listOf("Inside a Dream", "Café at Night", "Rainy Window Romance", "Moonlit Lake", "Fireplace Evening", "Paris at Night", "Jazz Club", "Rain on the Roof", "Snow Cabin", "Moon Dream", "Neon Rain", "Cathedral")
+    private fun wlist(): List<String> = WIDGET_MIXES.filter { Lib.mixOf(it) != null }
+    fun widgetIdx(): Int {
+        val n = wlist().size.coerceAtLeast(1)
+        return app.getSharedPreferences("nc", Context.MODE_PRIVATE).getInt("widx", 0).mod(n)
+    }
+    fun widgetName(): String = wlist().let { if (it.isEmpty()) "Night Café" else it[widgetIdx()] }
+    private fun widgetApply(i: Int) {
+        val l = wlist(); if (l.isEmpty()) { surprise(); return }
+        val k = i.mod(l.size)
+        app.getSharedPreferences("nc", Context.MODE_PRIVATE).edit().putInt("widx", k).apply()
+        Lib.mixOf(l[k])?.let { usePreset(it) }
+    }
+    fun widgetPlay() {
+        if (playing) playAll(false)
+        else if (active.isEmpty()) widgetApply(widgetIdx())
+        else playAll(true)
+    }
+    fun widgetStep(d: Int) { widgetApply(widgetIdx() + d) }
 }

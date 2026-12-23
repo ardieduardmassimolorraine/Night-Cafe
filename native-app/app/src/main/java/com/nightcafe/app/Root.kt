@@ -14,6 +14,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -51,6 +52,7 @@ object UI {
     val chipsRow = androidx.compose.foundation.lazy.LazyListState()
     val subRow = androidx.compose.foundation.lazy.LazyListState()
     var lastKey = ""
+    @Volatile var touching = false
     fun scrolling() = soundsList.isScrollInProgress || layersList.isScrollInProgress || presetsList.isScrollInProgress || studioList.isScrollInProgress || timerList.isScrollInProgress || chipsRow.isScrollInProgress || subRow.isScrollInProgress
 }
 
@@ -171,7 +173,10 @@ fun AppRoot(onAdd: (String, String) -> Unit, onPerms: () -> Unit) {
     val goLayers: () -> Unit = remember { { UI.tab = 1 } }
     LaunchedEffect(Engine.message) { if (Engine.message.isNotEmpty()) { toast = Engine.message; Engine.message = "" } }
     LaunchedEffect(toast) { if (toast.isNotEmpty()) { kotlinx.coroutines.delay(2500); toast = "" } }
-    Box(Modifier.fillMaxSize().background(BG)) {
+    Box(Modifier.fillMaxSize().background(BG).pointerInput(Unit) {
+        awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); UI.touching = e.changes.any { it.pressed } } }
+    }) {
+        WeatherBack()
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().height(150.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding())) {
                 Hero(Modifier.fillMaxSize())
@@ -194,7 +199,7 @@ fun AppRoot(onAdd: (String, String) -> Unit, onPerms: () -> Unit) {
             }
             NavBar(tab) { UI.tab = it }
         }
-        WeatherOverlay()
+        WeatherFront()
     }
     addFor?.let { (s, sb) -> AddDialog(s, sb, { addFor = null }) { sec, sub -> addFor = null; onAdd(sec, sub) } }
 }

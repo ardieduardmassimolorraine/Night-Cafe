@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root"
-  android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal"
-  android:gravity="center_vertical" android:background="@drawable/widget_bg" android:padding="12dp">
-  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-    <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Night Café" android:textColor="#EAF9FF" android:textSize="16sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
-    <TextView android:id="@+id/w_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Toca ▶ para empezar" android:textColor="#8FB4FF" android:textSize="12sp" android:maxLines="1"/>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root"
+  android:layout_width="match_parent" android:layout_height="match_parent">
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_scene_wide" android:scaleType="centerCrop"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom"
+    android:orientation="horizontal" android:gravity="center_vertical" android:paddingLeft="14dp" android:paddingRight="10dp" android:paddingBottom="10dp">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+      <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Inside a Dream" android:textColor="#EAF9FF" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
+      <TextView android:id="@+id/w_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Night Café" android:textColor="#8FB4FF" android:textSize="11sp" android:maxLines="1"/>
+    </LinearLayout>
+    <ImageView android:id="@+id/w_prev" android:layout_width="40dp" android:layout_height="40dp" android:padding="8dp" android:src="@drawable/ic_w_prev"/>
+    <ImageView android:id="@+id/w_play" android:layout_width="46dp" android:layout_height="46dp" android:padding="11dp" android:src="@drawable/ic_w_play" android:background="@drawable/btn_play"/>
+    <ImageView android:id="@+id/w_next" android:layout_width="40dp" android:layout_height="40dp" android:padding="8dp" android:src="@drawable/ic_w_next"/>
   </LinearLayout>
-  <TextView android:id="@+id/w_prev" android:layout_width="40dp" android:layout_height="40dp" android:gravity="center" android:text="«" android:textColor="#62E0FF" android:textSize="22sp"/>
-  <TextView android:id="@+id/w_play" android:layout_width="46dp" android:layout_height="46dp" android:gravity="center" android:text="▶" android:textColor="#FFFFFF" android:textSize="20sp" android:background="@drawable/btn_bg"/>
-  <TextView android:id="@+id/w_next" android:layout_width="40dp" android:layout_height="40dp" android:gravity="center" android:text="»" android:textColor="#62E0FF" android:textSize="22sp"/>
-</LinearLayout>
+</FrameLayout>

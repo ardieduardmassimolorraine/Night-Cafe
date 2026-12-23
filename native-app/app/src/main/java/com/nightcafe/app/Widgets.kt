@@ -12,7 +12,6 @@ import org.json.JSONArray
 class PlayerWidget : AppWidgetProvider() { override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) { WidgetUtil.refresh(c) } }
 class PresetWidget : AppWidgetProvider() { override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) { WidgetUtil.refresh(c) } }
 class MiniWidget : AppWidgetProvider() { override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) { WidgetUtil.refresh(c) } }
-class SleepWidget : AppWidgetProvider() { override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) { WidgetUtil.refresh(c) } }
 
 object WidgetUtil {
     private fun cmd(c: Context, cmd: String, code: Int): PendingIntent {
@@ -30,14 +29,17 @@ object WidgetUtil {
             val p = c.getSharedPreferences("nc", Context.MODE_PRIVATE)
             val title = p.getString("title", "Night Café") ?: "Night Café"
             val playing = p.getBoolean("playing", false)
+            val wname = p.getString("wname", "Inside a Dream") ?: "Inside a Dream"
+            val shown = if (playing) title else wname
+            val ico = if (playing) R.drawable.ic_w_pause else R.drawable.ic_w_play
             for (id in m.getAppWidgetIds(ComponentName(c, PlayerWidget::class.java))) {
                 val v = RemoteViews(c.packageName, R.layout.widget_player)
-                v.setTextViewText(R.id.w_title, title)
-                v.setTextViewText(R.id.w_sub, if (playing) "Playing" else "Tap ▶ to start")
-                v.setTextViewText(R.id.w_play, if (playing) "❚❚" else "▶")
-                v.setOnClickPendingIntent(R.id.w_prev, cmd(c, "prev", 11))
-                v.setOnClickPendingIntent(R.id.w_play, cmd(c, "toggle", 12))
-                v.setOnClickPendingIntent(R.id.w_next, cmd(c, "next", 13))
+                v.setTextViewText(R.id.w_title, shown)
+                v.setTextViewText(R.id.w_sub, if (playing) "Night Café · playing" else "Night Café · tap play")
+                v.setImageViewResource(R.id.w_play, ico)
+                v.setOnClickPendingIntent(R.id.w_prev, cmd(c, "wprev", 11))
+                v.setOnClickPendingIntent(R.id.w_play, cmd(c, "wtoggle", 12))
+                v.setOnClickPendingIntent(R.id.w_next, cmd(c, "wnext", 13))
                 v.setOnClickPendingIntent(R.id.w_root, open(c, 14))
                 m.updateAppWidget(id, v)
             }
@@ -49,7 +51,7 @@ object WidgetUtil {
             val ids = intArrayOf(R.id.b0, R.id.b1, R.id.b2, R.id.b3)
             for (id in m.getAppWidgetIds(ComponentName(c, PresetWidget::class.java))) {
                 val v = RemoteViews(c.packageName, R.layout.widget_presets)
-                v.setTextViewText(R.id.w_title, if (playing) "Playing · $title" else "Night Café")
+                v.setTextViewText(R.id.w_title, if (playing) "♪ $title" else "Night Café")
                 for (i in 0 until 4) {
                     val n = favs[i]
                     v.setTextViewText(ids[i], n ?: "—")
@@ -62,18 +64,9 @@ object WidgetUtil {
             }
             for (id in m.getAppWidgetIds(ComponentName(c, MiniWidget::class.java))) {
                 val v = RemoteViews(c.packageName, R.layout.widget_mini)
-                v.setTextViewText(R.id.w_title, title)
-                v.setTextViewText(R.id.w_sub, if (playing) "Playing" else "Tap to start")
-                v.setTextViewText(R.id.w_play, if (playing) "❚❚" else "▶")
-                v.setOnClickPendingIntent(R.id.w_play, cmd(c, "toggle", 41))
+                v.setImageViewResource(R.id.w_play, ico)
+                v.setOnClickPendingIntent(R.id.w_play, cmd(c, "wtoggle", 41))
                 v.setOnClickPendingIntent(R.id.w_root, open(c, 42))
-                m.updateAppWidget(id, v)
-            }
-            val sl = intArrayOf(R.id.s0, R.id.s1, R.id.s2, R.id.s3)
-            val mins = intArrayOf(15, 30, 60, 480)
-            for (id in m.getAppWidgetIds(ComponentName(c, SleepWidget::class.java))) {
-                val v = RemoteViews(c.packageName, R.layout.widget_sleep)
-                for (i in 0 until 4) v.setOnClickPendingIntent(sl[i], cmd(c, "sleep:" + mins[i], 50 + i))
                 m.updateAppWidget(id, v)
             }
         } catch (e: Throwable) { }

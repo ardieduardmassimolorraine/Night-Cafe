@@ -97,6 +97,7 @@ object Weather {
     val hs = HS()
     var t by mutableStateOf(0f)
     var rt by mutableFloatStateOf(0f)
+    var active by mutableStateOf(false)
     private val c0 = System.nanoTime()
     fun nowS() = ((System.nanoTime() - c0) / 1e6).toFloat() / 1000f
     var bolts: List<List<Offset>> = emptyList()
@@ -119,6 +120,8 @@ object Weather {
             bolts = all
         }
         if (hs.flash > .03f) hs.flash *= Math.pow(0.84, (dt * 60f).toDouble()).toFloat()
+        val on = hs["rain"] > .015f || hs["storm"] > .02f
+        if (on != active) active = on
         t = now
     }
 }
@@ -279,19 +282,26 @@ fun Hero(modifier: Modifier = Modifier) {
     }
 }
 
-/** Full-screen weather: rain, snow, fire glow and lightning above all content. Never blocks touches. */
+/** Weather that lives behind the content: rain, snow and fire glow. Cards draw over it so it feels part of the screen. */
 @Composable
-fun WeatherOverlay() {
+fun WeatherBack() {
     val anim = Engine.anim
     val tags by remember { derivedStateOf { tagsNow() } }
-    LaunchedEffect(anim) {
+    var wake by remember { mutableIntStateOf(0) }
+    val lo = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lo) {
+        val ob = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) wake++ }
+        lo.lifecycle.addObserver(ob)
+        onDispose { lo.lifecycle.removeObserver(ob) }
+    }
+    LaunchedEffect(anim, wake) {
         if (!anim) { Weather.t = 0f; return@LaunchedEffect }
         var last = Weather.nowS()
         var lastDraw = 0L
         while (true) {
             withFrameNanos { n ->
-                // nothing heavy is drawn while a list or chip row is being dragged
-                if (!UI.scrolling() && n - lastDraw >= 45_000_000L) {
+                // nothing heavy is drawn while a finger is down or a list is moving
+                if (!UI.touching && !UI.scrolling() && n - lastDraw >= 55_000_000L) {
                     val now = Weather.nowS()
                     val dt = (now - last).coerceIn(0f, .25f)
                     last = now; lastDraw = n
@@ -301,10 +311,13 @@ fun WeatherOverlay() {
         }
     }
     val fastOn = (tags["rain"] ?: 0f) > 0f || (tags["storm"] ?: 0f) > 0f
-    LaunchedEffect(anim, fastOn) {
+    val fastNow by rememberUpdatedState(fastOn)
+    LaunchedEffect(anim, wake) {
         if (!anim) return@LaunchedEffect
-        if (fastOn) while (true) withFrameNanos { Weather.rt = Weather.nowS() }
-        else { val end = Weather.nowS() + 2.5f; while (Weather.nowS() < end) withFrameNanos { Weather.rt = Weather.nowS() } }
+        while (true) {
+            if (fastNow || Weather.active) withFrameNanos { Weather.rt = Weather.nowS() }
+            else { Weather.rt = Weather.nowS(); kotlinx.coroutines.delay(150) }
+        }
     }
     if (!anim) return
     val d = LocalDensity.current.density
@@ -312,27 +325,20 @@ fun WeatherOverlay() {
         val t = Weather.t
         val S = Weather.hs
         val W = size.width; val H = size.height
-        val rain = S["rain"]
         val sn = S["snow"]
         if (sn > .02f) {
-            // faint warm festive glow from the ground
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, rgba(255, 200, 120, .07f * sn)), H * .6f, H), Offset(0f, H * .6f), Size(W, H * .4f))
-            for (i in 0 until 90) {
+            // plain soft white snow, a little sway and a gentle twinkle
+            for (i in 0 until 70) {
                 val f = snowSeed[i % snowSeed.size]
                 val layer = 1f + (i % 3)
                 val sp = .018f * layer
-                val x = (((f.x + sin(t * .25f * layer + f.p) * .02f + (i * .0137f)) % 1f) + 1f) % 1f * W + sin(t * .7f + f.p) * 16 * d
+                val x = (((f.x + sin(t * .25f * layer + f.p) * .02f + (i * .0137f)) % 1f) + 1f) % 1f * W + sin(t * .7f + f.p) * 14 * d
                 val y = ((f.y * 1.3f + i * .011f + t * sp * 3f) % 1f) * (H + 20 * d) - 10 * d
-                val r = (.8f + layer * .9f + f.z * .9f) * d
-                val tw = .72f + .28f * sin(t * (1.6f + (i % 4) * .5f) + f.p * 3f)
-                val a = (.6f + layer * .13f) * sn * tw
-                val c = when (i % 5) { 0 -> intArrayOf(190, 225, 255); 1 -> intArrayOf(255, 236, 190); 2 -> intArrayOf(255, 214, 230); else -> intArrayOf(244, 249, 255) }
-                drawCircle(Brush.radialGradient(listOf(rgba(c[0], c[1], c[2], a), rgba(c[0], c[1], c[2], a * .4f), rgba(c[0], c[1], c[2], 0f)), Offset(x, y), r * 3.2f), r * 3.2f, Offset(x, y))
-                if (i % 6 == 0 && tw > .85f) {
-                    val L = r * 3.4f
-                    drawLine(rgba(255, 255, 255, .55f * sn * tw), Offset(x - L, y), Offset(x + L, y), 1f * d)
-                    drawLine(rgba(255, 255, 255, .55f * sn * tw), Offset(x, y - L), Offset(x, y + L), 1f * d)
-                }
+                val r = (.7f + layer * .7f + f.z * .7f) * d
+                val tw = .85f + .15f * sin(t * (1.4f + (i % 4) * .4f) + f.p * 3f)
+                val a = (.5f + layer * .1f) * sn * tw
+                drawCircle(rgba(236, 244, 255, a * .22f), r * 2.4f, Offset(x, y))
+                drawCircle(rgba(246, 250, 255, a), r, Offset(x, y))
             }
         }
         val fire = S["fire"]
@@ -342,6 +348,12 @@ fun WeatherOverlay() {
         }
     }
     RainLayer()
+}
+
+/** Lightning flash and bolt above everything. Never blocks touches. */
+@Composable
+fun WeatherFront() {
+    if (!Engine.anim) return
     BoltLayer()
 }
 
@@ -363,10 +375,8 @@ private fun tileBitmap(seg: FloatArray, tw: Float, th: Float, d: Float, c: Color
 @Composable
 private fun RainLayer() {
     val d = LocalDensity.current.density
-    val t1 = remember(d) { tileBitmap(RAIN1, 180f, 240f, d, rgba(120, 205, 255, .95f), 1.5f, rgba(90, 170, 255, .28f)) }
-    val t2 = remember(d) { tileBitmap(RAIN2, 260f, 300f, d, rgba(110, 175, 255, .8f), 1.2f, rgba(80, 140, 255, .22f)) }
-    val t3 = remember(d) { tileBitmap(RAIN3, 340f, 420f, d, rgba(220, 244, 255, 1f), 1.9f, rgba(140, 215, 255, .35f)) }
-    val b3 = remember(t3) { ShaderBrush(ImageShader(t3, TileMode.Repeated, TileMode.Repeated)) }
+    val t1 = remember(d) { tileBitmap(RAIN1, 180f, 240f, d, rgba(169, 208, 255, .78f), 1.35f) }
+    val t2 = remember(d) { tileBitmap(RAIN2, 260f, 300f, d, rgba(144, 189, 245, .55f), 1.05f) }
     val b1 = remember(t1) { ShaderBrush(ImageShader(t1, TileMode.Repeated, TileMode.Repeated)) }
     val b2 = remember(t2) { ShaderBrush(ImageShader(t2, TileMode.Repeated, TileMode.Repeated)) }
     Canvas(Modifier.fillMaxSize().graphicsLayer()) {
@@ -374,20 +384,18 @@ private fun RainLayer() {
         val t = Weather.rt
         if (r <= .02f) return@Canvas
         val W = size.width; val H = size.height
-        fun layer(b: ShaderBrush, img: ImageBitmap, cycle: Float, dx: Float, dy: Float, a: Float) {
+        fun layer(b: ShaderBrush, img: ImageBitmap, cycle: Float, dx: Float, a: Float) {
             val ph = cycle - Math.floor(cycle.toDouble()).toFloat()
             val bw = img.width.toFloat(); val bh = img.height.toFloat()
             translate(dx * d * ph, bh * ph) {
                 drawRect(b, Offset(-bw, -bh), Size(W + bw * 2, H + bh * 2), alpha = a)
             }
         }
-        val sh = 1f + .1f * sin(t * 2.4f)
-        // cool blue wash + a little light at the ground so the rain feels alive
-        drawRect(rgba(70, 130, 255, .05f * r))
-        drawRect(Brush.verticalGradient(listOf(Color.Transparent, rgba(110, 190, 255, .10f * r)), H * .7f, H), Offset(0f, H * .7f), Size(W, H * .3f))
-        layer(b2, t2, t / 1.1f, -20f, 300f, .62f * r * sh)
-        layer(b1, t1, t / .75f, -30f, 240f, .85f * r)
-        layer(b3, t3, t / .55f, -45f, 420f, .7f * r * sh)
+        // a touch of life: the two layers breathe slowly out of step, like gusts
+        val g1 = 1f + .14f * sin(t * 1.3f)
+        val g2 = 1f + .18f * sin(t * 0.9f + 1.7f)
+        layer(b2, t2, t / 1.1f, -20f, .38f * r * g2)
+        layer(b1, t1, t / .75f, -30f, .52f * r * g1)
     }
 }
 
@@ -420,7 +428,6 @@ private fun BoltLayer() {
 }
 
 private val RAIN1 = floatArrayOf(20f, 10f, -5f, 22f, 78f, 60f, -5f, 26f, 140f, 20f, -5f, 22f, 50f, 130f, -5f, 24f, 112f, 150f, -5f, 28f, 165f, 105f, -5f, 22f, 30f, 200f, -5f, 22f, 95f, 215f, -5f, 20f)
-private val RAIN3 = floatArrayOf(40f, 30f, -9f, 40f, 250f, 120f, -9f, 44f, 120f, 270f, -9f, 38f, 300f, 330f, -9f, 42f, 190f, 390f, -9f, 36f)
 private val RAIN2 = floatArrayOf(40f, 20f, -4f, 16f, 150f, 70f, -4f, 18f, 220f, 30f, -4f, 16f, 90f, 150f, -4f, 18f, 200f, 190f, -4f, 16f, 30f, 250f, -4f, 16f, 130f, 260f, -4f, 18f)
 
 private fun DrawScope.tiles(seg: FloatArray, tw: Float, th: Float, cycle: Float, dx: Float, dy: Float, d: Float, W: Float, H: Float, c: Color, sw: Float) {

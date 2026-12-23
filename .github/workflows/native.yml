@@ -25,8 +25,8 @@ jobs:
           gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee ../build.log
       - name: Publish APK
         run: |
-          cp native-app/app/build/outputs/apk/release/app-release.apk NightCafe-Native.apk
-          gh release create "native-${{ github.run_number }}" NightCafe-Native.apk --title "Night Café Native ${{ github.run_number }}" --notes "NightCafe-Native.apk"
+          cp native-app/app/build/outputs/apk/release/app-release.apk Night-Cafe.apk
+          gh release create "v${{ github.run_number }}" Night-Cafe.apk --title "Night Café v${{ github.run_number }}" --notes "Night Café v${{ github.run_number }}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Save log
