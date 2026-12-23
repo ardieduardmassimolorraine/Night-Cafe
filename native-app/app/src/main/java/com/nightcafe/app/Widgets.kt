@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
 
@@ -37,6 +38,10 @@ object WidgetUtil {
                 v.setTextViewText(R.id.w_title, shown)
                 v.setTextViewText(R.id.w_sub, if (playing) "Night Café · playing" else "Night Café · tap play")
                 v.setImageViewResource(R.id.w_play, ico)
+                v.setViewVisibility(R.id.w_steam, if (playing) View.VISIBLE else View.GONE)
+                v.setViewVisibility(R.id.w_idle, if (playing) View.GONE else View.VISIBLE)
+                v.setOnClickPendingIntent(R.id.w_idle, cmd(c, "wtoggle", 45))
+                v.setOnClickPendingIntent(R.id.w_steam, cmd(c, "wtoggle", 46))
                 v.setOnClickPendingIntent(R.id.w_prev, cmd(c, "wprev", 11))
                 v.setOnClickPendingIntent(R.id.w_play, cmd(c, "wtoggle", 12))
                 v.setOnClickPendingIntent(R.id.w_next, cmd(c, "wnext", 13))
@@ -65,6 +70,10 @@ object WidgetUtil {
             for (id in m.getAppWidgetIds(ComponentName(c, MiniWidget::class.java))) {
                 val v = RemoteViews(c.packageName, R.layout.widget_mini)
                 v.setImageViewResource(R.id.w_play, ico)
+                v.setViewVisibility(R.id.w_steam, if (playing) View.VISIBLE else View.GONE)
+                v.setViewVisibility(R.id.w_idle, if (playing) View.GONE else View.VISIBLE)
+                v.setOnClickPendingIntent(R.id.w_idle, cmd(c, "wtoggle", 43))
+                v.setOnClickPendingIntent(R.id.w_steam, cmd(c, "wtoggle", 44))
                 v.setOnClickPendingIntent(R.id.w_play, cmd(c, "wtoggle", 41))
                 v.setOnClickPendingIntent(R.id.w_root, open(c, 42))
                 m.updateAppWidget(id, v)

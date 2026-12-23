@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
   android:layout_width="match_parent" android:layout_height="match_parent">
-  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_scene_dim" android:scaleType="centerCrop"/>
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_cafe_mix" android:scaleType="centerCrop"/>
   <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="10dp">
     <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Night Café" android:textColor="#EAF9FF" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:paddingLeft="4dp" android:paddingBottom="6dp"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">

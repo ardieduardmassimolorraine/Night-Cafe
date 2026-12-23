@@ -321,24 +321,25 @@ fun WeatherBack() {
     }
     if (!anim) return
     val d = LocalDensity.current.density
+    val flake = remember { flakeBitmap() }
     Canvas(Modifier.fillMaxSize().graphicsLayer()) {
         val t = Weather.t
         val S = Weather.hs
         val W = size.width; val H = size.height
         val sn = S["snow"]
         if (sn > .02f) {
-            // plain soft white snow, a little sway and a gentle twinkle
-            for (i in 0 until 70) {
+            // soft glowing flakes (v10 look) with a very gentle twinkle
+            for (i in 0 until 90) {
                 val f = snowSeed[i % snowSeed.size]
                 val layer = 1f + (i % 3)
                 val sp = .018f * layer
-                val x = (((f.x + sin(t * .25f * layer + f.p) * .02f + (i * .0137f)) % 1f) + 1f) % 1f * W + sin(t * .7f + f.p) * 14 * d
+                val x = (((f.x + sin(t * .25f * layer + f.p) * .02f + (i * .0137f)) % 1f) + 1f) % 1f * W + sin(t * .7f + f.p) * 16 * d
                 val y = ((f.y * 1.3f + i * .011f + t * sp * 3f) % 1f) * (H + 20 * d) - 10 * d
-                val r = (.7f + layer * .7f + f.z * .7f) * d
-                val tw = .85f + .15f * sin(t * (1.4f + (i % 4) * .4f) + f.p * 3f)
-                val a = (.5f + layer * .1f) * sn * tw
-                drawCircle(rgba(236, 244, 255, a * .22f), r * 2.4f, Offset(x, y))
-                drawCircle(rgba(246, 250, 255, a), r, Offset(x, y))
+                val r = (.8f + layer * .9f + f.z * .9f) * d
+                val tw = .9f + .1f * sin(t * (1.5f + (i % 4) * .4f) + f.p * 3f)
+                val a = (.55f + layer * .12f) * sn * tw
+                val q = r * 5.2f
+                drawImage(flake, dstOffset = androidx.compose.ui.unit.IntOffset((x - q / 2).toInt(), (y - q / 2).toInt()), dstSize = androidx.compose.ui.unit.IntSize(q.toInt().coerceAtLeast(2), q.toInt().coerceAtLeast(2)), alpha = a.coerceIn(0f, 1f))
             }
         }
         val fire = S["fire"]
@@ -355,6 +356,19 @@ fun WeatherBack() {
 fun WeatherFront() {
     if (!Engine.anim) return
     BoltLayer()
+}
+
+/** One soft white flake rendered once; every snowflake is this image scaled. */
+private fun flakeBitmap(): ImageBitmap {
+    val n = 64
+    val bmp = ImageBitmap(n, n)
+    val cv = androidx.compose.ui.graphics.Canvas(bmp)
+    val p = Paint().apply {
+        shader = androidx.compose.ui.graphics.RadialGradientShader(Offset(n / 2f, n / 2f), n / 2f, listOf(rgba(244, 249, 255, 1f), rgba(214, 232, 255, .35f), rgba(214, 232, 255, 0f)), listOf(0f, .385f, 1f))
+        isAntiAlias = true
+    }
+    cv.drawCircle(Offset(n / 2f, n / 2f), n / 2f, p)
+    return bmp
 }
 
 private fun tileBitmap(seg: FloatArray, tw: Float, th: Float, d: Float, c: Color, sw: Float, glow: Color? = null): ImageBitmap {
