@@ -354,7 +354,14 @@ object Engine {
         val n = active.keys.map { nameOf(it) }
         return when { n.isEmpty() -> "Night Café"; n.size == 1 -> n[0]; else -> n[0] + " · " + n[1] }
     }
+    private var changedPending = false
+    /** Coalesces bursts (presets start many sounds at once) into a single widget/notification refresh. */
     fun changed() {
+        if (changedPending) return
+        changedPending = true
+        h.postDelayed({ changedPending = false; doChanged() }, 300)
+    }
+    private fun doChanged() {
         try {
             val t = title()
             app.getSharedPreferences("nc", Context.MODE_PRIVATE).edit().putString("title", t).putBoolean("playing", playing).putString("favs", JSONArray(favs()).toString()).apply()

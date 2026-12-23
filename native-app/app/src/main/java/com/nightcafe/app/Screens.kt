@@ -139,7 +139,7 @@ fun SoundsScreen(onAdd: (String, String) -> Unit, flash: (String) -> Unit) {
             if (ql.isNotEmpty()) {
                 val r = all.filter { it.name.lowercase().contains(ql) || it.section.lowercase().contains(ql) || it.sub.lowercase().contains(ql) }.distinctBy { it.id }
                 if (r.isEmpty()) item { Text("No sounds match.", color = MUTE, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(36.dp)) }
-                items(r.chunked(2)) { row -> TileRow(row, editing, "Q", r, { moving = it }, { x -> confirm = Triple<String, String, () -> Unit>("Remove \"" + x.name + "\" from the list?", "Remove", { removeItem(x) }) }) }
+                items(r.chunked(2), key = { row -> "q|" + row[0].id }, contentType = { "row" }) { row -> TileRow(row, editing, "Q", r, { moving = it }, { x -> confirm = Triple<String, String, () -> Unit>("Remove \"" + x.name + "\" from the list?", "Remove", { removeItem(x) }) }) }
             } else {
                 val showSecs = if (section == "All") secs else listOf(section)
                 for (name in showSecs) {
@@ -165,7 +165,7 @@ fun SoundsScreen(onAdd: (String, String) -> Unit, flash: (String) -> Unit) {
                                 if (its.isEmpty()) continue
                                 val o = Lib.ordered("M|$sn", its)
                                 item(key = "mh-$sn") { GroupHead(sn, "note", its.size.toString() + " songs", hue, listOf("Play all" to { Engine.playGroup(o.map { it.id }, false) }, "Shuffle" to { Engine.playGroup(o.map { it.id }, true) })) }
-                                items(o.chunked(2)) { row -> TileRow(row, editing, "M|$sn", o, { moving = it }, { x -> confirm = Triple<String, String, () -> Unit>("Remove \"" + x.name + "\" from the list?", "Remove", { removeItem(x) }) }) }
+                                items(o.chunked(2), key = { row -> "m|$sn|" + row[0].id }, contentType = { "row" }) { row -> TileRow(row, editing, "M|$sn", o, { moving = it }, { x -> confirm = Triple<String, String, () -> Unit>("Remove \"" + x.name + "\" from the list?", "Remove", { removeItem(x) }) }) }
                                 item(key = "ms-$sn") { Spacer(Modifier.height(16.dp)) }
                             }
                         }
@@ -184,7 +184,7 @@ fun SoundsScreen(onAdd: (String, String) -> Unit, flash: (String) -> Unit) {
                         GroupHead(name, ic, itemsAll.size.toString() + " sounds", hue, btns)
                     }
                     val rows = o.chunked(2)
-                    items(rows) { row -> TileRow(row, editing, "S|$name", o, { moving = it }, { x -> confirm = Triple<String, String, () -> Unit>("Remove \"" + x.name + "\" from the list?", "Remove", { removeItem(x) }) }) }
+                    items(rows, key = { row -> "s|$name|" + row[0].id }, contentType = { "row" }) { row -> TileRow(row, editing, "S|$name", o, { moving = it }, { x -> confirm = Triple<String, String, () -> Unit>("Remove \"" + x.name + "\" from the list?", "Remove", { removeItem(x) }) }) }
                     if (mine) item(key = "a-$name") { Row(Modifier.fillMaxWidth().padding(top = 8.dp)) { AddTile("Add sound", "plus", Modifier.weight(1f).padding(end = 4.dp)) { onAdd(name, "") }; Spacer(Modifier.weight(1f)) } }
                     item(key = "s-$name") { Spacer(Modifier.height(16.dp)) }
                 }

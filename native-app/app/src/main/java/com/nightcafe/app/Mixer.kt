@@ -71,7 +71,7 @@ class StreamSrc(id: String, level: Float, private val ctx: Context, private val 
     @Volatile private var eof = false
     @Volatile private var stopFlag = false
     private val th = Thread {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+        Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
         val ok = Decoder.stream(ctx, uri, startSec, { }) { buf, frames ->
             var off = 0
             while (off < frames && !stopFlag) {
@@ -133,7 +133,7 @@ object Mixer {
     private val tokens = AtomicInteger(0)
     private val lock = Object()
     private var thread: Thread? = null
-    private val exec = Executors.newFixedThreadPool(3) { r -> Thread(r, "nc-decode").also { it.isDaemon = true; it.priority = Thread.NORM_PRIORITY - 1 } }
+    private val exec = Executors.newFixedThreadPool(3) { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + 2); r.run() }, "nc-decode").also { it.isDaemon = true } }
     private val songIds = ConcurrentHashMap.newKeySet<String>()
 
     // ---- caches ----
@@ -180,7 +180,7 @@ object Mixer {
 
     fun setLevel(id: String, v: Float) { levels[id] = v }
 
-    private val decodePool = Executors.newCachedThreadPool { r -> Thread(r, "nc-loop").also { it.isDaemon = true } }
+    private val decodePool = Executors.newFixedThreadPool(2) { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + 2); r.run() }, "nc-loop").also { it.isDaemon = true } }
     private val pcmDir by lazy { java.io.File(app.cacheDir, "pcm").also { it.mkdirs() } }
 
     private fun diskGet(id: String): LoopBuf? {

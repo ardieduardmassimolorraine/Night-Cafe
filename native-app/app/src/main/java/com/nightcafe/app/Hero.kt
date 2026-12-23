@@ -314,15 +314,26 @@ fun WeatherOverlay() {
         val W = size.width; val H = size.height
         val rain = S["rain"]
         val sn = S["snow"]
-        if (sn > .02f) for (i in 0 until 90) {
-            val f = snowSeed[i % snowSeed.size]
-            val layer = 1f + (i % 3)
-            val sp = .018f * layer
-            val x = (((f.x + sin(t * .25f * layer + f.p) * .02f + (i * .0137f)) % 1f) + 1f) % 1f * W + sin(t * .7f + f.p) * 16 * d
-            val y = ((f.y * 1.3f + i * .011f + t * sp * 3f) % 1f) * (H + 20 * d) - 10 * d
-            val r = (.8f + layer * .9f + f.z * .9f) * d
-            val a = (.55f + layer * .12f) * sn
-            drawCircle(Brush.radialGradient(listOf(rgba(244, 249, 255, a), rgba(214, 232, 255, a * .35f), rgba(214, 232, 255, 0f)), Offset(x, y), r * 2.6f), r * 2.6f, Offset(x, y))
+        if (sn > .02f) {
+            // faint warm festive glow from the ground
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, rgba(255, 200, 120, .07f * sn)), H * .6f, H), Offset(0f, H * .6f), Size(W, H * .4f))
+            for (i in 0 until 90) {
+                val f = snowSeed[i % snowSeed.size]
+                val layer = 1f + (i % 3)
+                val sp = .018f * layer
+                val x = (((f.x + sin(t * .25f * layer + f.p) * .02f + (i * .0137f)) % 1f) + 1f) % 1f * W + sin(t * .7f + f.p) * 16 * d
+                val y = ((f.y * 1.3f + i * .011f + t * sp * 3f) % 1f) * (H + 20 * d) - 10 * d
+                val r = (.8f + layer * .9f + f.z * .9f) * d
+                val tw = .72f + .28f * sin(t * (1.6f + (i % 4) * .5f) + f.p * 3f)
+                val a = (.6f + layer * .13f) * sn * tw
+                val c = when (i % 5) { 0 -> intArrayOf(190, 225, 255); 1 -> intArrayOf(255, 236, 190); 2 -> intArrayOf(255, 214, 230); else -> intArrayOf(244, 249, 255) }
+                drawCircle(Brush.radialGradient(listOf(rgba(c[0], c[1], c[2], a), rgba(c[0], c[1], c[2], a * .4f), rgba(c[0], c[1], c[2], 0f)), Offset(x, y), r * 3.2f), r * 3.2f, Offset(x, y))
+                if (i % 6 == 0 && tw > .85f) {
+                    val L = r * 3.4f
+                    drawLine(rgba(255, 255, 255, .55f * sn * tw), Offset(x - L, y), Offset(x + L, y), 1f * d)
+                    drawLine(rgba(255, 255, 255, .55f * sn * tw), Offset(x, y - L), Offset(x, y + L), 1f * d)
+                }
+            }
         }
         val fire = S["fire"]
         if (fire > .02f) {
@@ -334,11 +345,16 @@ fun WeatherOverlay() {
     BoltLayer()
 }
 
-private fun tileBitmap(seg: FloatArray, tw: Float, th: Float, d: Float, c: Color, sw: Float): ImageBitmap {
+private fun tileBitmap(seg: FloatArray, tw: Float, th: Float, d: Float, c: Color, sw: Float, glow: Color? = null): ImageBitmap {
     val bmp = ImageBitmap(maxOf(1, (tw * d).toInt()), maxOf(1, (th * d).toInt()))
     val cv = androidx.compose.ui.graphics.Canvas(bmp)
     val paint = Paint().apply { color = c; style = PaintingStyle.Stroke; strokeWidth = sw * d; strokeCap = StrokeCap.Round; isAntiAlias = true }
     var k = 0
+    if (glow != null) {
+        val gp = Paint().apply { color = glow; style = PaintingStyle.Stroke; strokeWidth = sw * d * 3.2f; strokeCap = StrokeCap.Round; isAntiAlias = true }
+        while (k < seg.size) { cv.drawLine(Offset(seg[k] * d, seg[k + 1] * d), Offset((seg[k] + seg[k + 2]) * d, (seg[k + 1] + seg[k + 3]) * d), gp); k += 4 }
+        k = 0
+    }
     while (k < seg.size) { cv.drawLine(Offset(seg[k] * d, seg[k + 1] * d), Offset((seg[k] + seg[k + 2]) * d, (seg[k + 1] + seg[k + 3]) * d), paint); k += 4 }
     return bmp
 }
@@ -347,8 +363,10 @@ private fun tileBitmap(seg: FloatArray, tw: Float, th: Float, d: Float, c: Color
 @Composable
 private fun RainLayer() {
     val d = LocalDensity.current.density
-    val t1 = remember(d) { tileBitmap(RAIN1, 180f, 240f, d, rgba(169, 208, 255, .75f), 1.3f) }
-    val t2 = remember(d) { tileBitmap(RAIN2, 260f, 300f, d, rgba(144, 189, 245, .5f), 1f) }
+    val t1 = remember(d) { tileBitmap(RAIN1, 180f, 240f, d, rgba(120, 205, 255, .95f), 1.5f, rgba(90, 170, 255, .28f)) }
+    val t2 = remember(d) { tileBitmap(RAIN2, 260f, 300f, d, rgba(110, 175, 255, .8f), 1.2f, rgba(80, 140, 255, .22f)) }
+    val t3 = remember(d) { tileBitmap(RAIN3, 340f, 420f, d, rgba(220, 244, 255, 1f), 1.9f, rgba(140, 215, 255, .35f)) }
+    val b3 = remember(t3) { ShaderBrush(ImageShader(t3, TileMode.Repeated, TileMode.Repeated)) }
     val b1 = remember(t1) { ShaderBrush(ImageShader(t1, TileMode.Repeated, TileMode.Repeated)) }
     val b2 = remember(t2) { ShaderBrush(ImageShader(t2, TileMode.Repeated, TileMode.Repeated)) }
     Canvas(Modifier.fillMaxSize().graphicsLayer()) {
@@ -363,8 +381,13 @@ private fun RainLayer() {
                 drawRect(b, Offset(-bw, -bh), Size(W + bw * 2, H + bh * 2), alpha = a)
             }
         }
-        layer(b1, t1, t / .75f, -30f, 240f, .5f * r)
-        layer(b2, t2, t / 1.1f, -20f, 300f, .35f * r)
+        val sh = 1f + .1f * sin(t * 2.4f)
+        // cool blue wash + a little light at the ground so the rain feels alive
+        drawRect(rgba(70, 130, 255, .05f * r))
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, rgba(110, 190, 255, .10f * r)), H * .7f, H), Offset(0f, H * .7f), Size(W, H * .3f))
+        layer(b2, t2, t / 1.1f, -20f, 300f, .62f * r * sh)
+        layer(b1, t1, t / .75f, -30f, 240f, .85f * r)
+        layer(b3, t3, t / .55f, -45f, 420f, .7f * r * sh)
     }
 }
 
@@ -397,6 +420,7 @@ private fun BoltLayer() {
 }
 
 private val RAIN1 = floatArrayOf(20f, 10f, -5f, 22f, 78f, 60f, -5f, 26f, 140f, 20f, -5f, 22f, 50f, 130f, -5f, 24f, 112f, 150f, -5f, 28f, 165f, 105f, -5f, 22f, 30f, 200f, -5f, 22f, 95f, 215f, -5f, 20f)
+private val RAIN3 = floatArrayOf(40f, 30f, -9f, 40f, 250f, 120f, -9f, 44f, 120f, 270f, -9f, 38f, 300f, 330f, -9f, 42f, 190f, 390f, -9f, 36f)
 private val RAIN2 = floatArrayOf(40f, 20f, -4f, 16f, 150f, 70f, -4f, 18f, 220f, 30f, -4f, 16f, 90f, 150f, -4f, 18f, 200f, 190f, -4f, 16f, 30f, 250f, -4f, 16f, 130f, 260f, -4f, 18f)
 
 private fun DrawScope.tiles(seg: FloatArray, tw: Float, th: Float, cycle: Float, dx: Float, dy: Float, d: Float, W: Float, H: Float, c: Color, sw: Float) {
